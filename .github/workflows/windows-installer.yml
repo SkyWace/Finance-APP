@@ -4,8 +4,9 @@
 # - Lancement manuel : onglet Actions > "Installateur Windows" > Run workflow ;
 #   l'installateur (.msi) est telechargeable dans les artefacts de l'execution.
 # Actions en Node 24 : checkout@v7, setup-java@v6, upload-artifact@v7.
-# - Etiquette v* (ex. v0.1.0) : l'installateur est aussi joint a une release GitHub, avec les
-#   notes de docs/releases/<etiquette>.md si ce fichier existe (sinon notes automatiques).
+# - Etiquette v* (ex. v0.1.0) : l'installateur est aussi joint a une release GitHub (creee si
+#   besoin, avec les notes de docs/releases/<etiquette>.md si ce fichier existe, sinon notes
+#   automatiques ; la construction macOS y joint ses .dmg).
 name: Installateur Windows
 
 on:
@@ -62,10 +63,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $msi = Get-ChildItem financeapp-desktop/target/installer/*.msi | Select-Object -First 1
-          # Notes redigees dans docs/releases/<etiquette>.md si le fichier existe, sinon notes automatiques.
-          $notes = "docs/releases/${{ github.ref_name }}.md"
-          if (Test-Path $notes) {
-            gh release create "${{ github.ref_name }}" $msi.FullName --title "FinanceApp ${{ github.ref_name }}" --notes-file $notes
-          } else {
-            gh release create "${{ github.ref_name }}" $msi.FullName --title "FinanceApp ${{ github.ref_name }}" --generate-notes
+          # La release peut deja exister (creee par la construction macOS) : on y ajoute le .msi.
+          gh release view "${{ github.ref_name }}" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            # Notes redigees dans docs/releases/<etiquette>.md si le fichier existe, sinon notes automatiques.
+            $notes = "docs/releases/${{ github.ref_name }}.md"
+            if (Test-Path $notes) {
+              gh release create "${{ github.ref_name }}" --title "FinanceApp ${{ github.ref_name }}" --notes-file $notes
+            } else {
+              gh release create "${{ github.ref_name }}" --title "FinanceApp ${{ github.ref_name }}" --generate-notes
+            }
           }
+          gh release upload "${{ github.ref_name }}" $msi.FullName --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Echec de l'envoi du .msi" }

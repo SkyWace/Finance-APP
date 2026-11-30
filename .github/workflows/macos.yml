@@ -1,0 +1,93 @@
+# Application macOS (.dmg) construite avec jpackage sur des Mac GitHub : une pour les Mac
+# Apple Silicon (M1 et suivants), une pour les Mac Intel. jpackage ne produit que des
+# paquets pour le systeme et le processeur sur lesquels il s'execute.
+#
+# - Lancement manuel : onglet Actions > "Application macOS" > Run workflow ; les .dmg sont
+#   telechargeables dans les artefacts de l'execution.
+# - Modification de la construction Mac sur main : verification automatique.
+# - Etiquette v* : les .dmg sont aussi joints a la release GitHub (creee si besoin, avec les
+#   notes de docs/releases/<etiquette>.md).
+name: Application macOS
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths:
+      - 'packaging/macos/**'
+      - '.github/workflows/macos.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Compilation et tests
+        run: mvn -B verify
+
+      - name: Application (.dmg)
+        run: SKIP_BUILD=1 packaging/macos/build-dmg.sh
+
+      # Demarrage reel de l'application installee depuis le .dmg, sur un dossier de donnees
+      # vierge : elle doit tourner sans erreur (base chiffree, interface JavaFX).
+      - name: Essai de demarrage
+        run: |
+          dmg=$(ls financeapp-desktop/target/installer/*.dmg)
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
+          cp -R "$mnt/FinanceApp.app" "$RUNNER_TEMP/"
+          hdiutil detach "$mnt"
+          data="$RUNNER_TEMP/financeapp-essai"
+          JDK_JAVA_OPTIONS="-Dapp.data-dir=$data" "$RUNNER_TEMP/FinanceApp.app/Contents/MacOS/FinanceApp" \
+            > "$RUNNER_TEMP/sortie.log" 2>&1 &
+          pid=$!
+          sleep 40
+          cat "$RUNNER_TEMP/sortie.log" || true
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "::error::L'application s'est arretee au demarrage"
+            exit 1
+          fi
+          kill "$pid"
+          if grep -E "ERROR|Exception" "$RUNNER_TEMP/sortie.log" | grep -v "JAVA_OPTIONS"; then
+            echo "::error::Erreur au demarrage"
+            exit 1
+          fi
+          echo "Demarrage correct"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: financeapp-desktop/target/installer/*.dmg
+          archive: false
+          if-no-files-found: error
+
+      - name: Release GitHub (etiquettes v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          dmg=$(ls financeapp-desktop/target/installer/*.dmg)
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            notes="docs/releases/$TAG.md"
+            if [ -f "$notes" ]; then
+              gh release create "$TAG" --title "FinanceApp $TAG" --notes-file "$notes" || true
+            else
+              gh release create "$TAG" --title "FinanceApp $TAG" --generate-notes || true
+            fi
+          fi
+          gh release upload "$TAG" "$dmg" --clobber

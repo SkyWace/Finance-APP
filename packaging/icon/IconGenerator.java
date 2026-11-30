@@ -19,9 +19,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Genere l'icone de l'application (PNG + ICO multi-tailles) sans dependance.
+ * Genere l'icone de l'application (PNG, ICO et ICNS multi-tailles) sans dependance.
  * Usage : java packaging/icon/IconGenerator.java packaging
- * Produit packaging/windows/financeapp.ico et packaging/linux/financeapp.png.
+ * Produit packaging/windows/financeapp.ico, packaging/linux/financeapp.png et
+ * packaging/macos/financeapp.icns.
  */
 public class IconGenerator {
 
@@ -35,6 +36,30 @@ public class IconGenerator {
         }
         Files.write(out.resolve("linux/financeapp.png"), png(draw(256)));
         Files.write(out.resolve("windows/financeapp.ico"), ico(pngs));
+        Files.write(out.resolve("macos/financeapp.icns"), icns());
+    }
+
+    /**
+     * Format ICNS (macOS) : en-tete "icns" + taille totale, puis une entree par taille
+     * (type sur 4 caracteres + taille de l'entree + PNG), entiers big-endian.
+     */
+    static byte[] icns() throws IOException {
+        String[] types = {"icp4", "icp5", "icp6", "ic07", "ic08", "ic09", "ic10"};
+        int[] sizes = {16, 32, 64, 128, 256, 512, 1024};
+        ByteArrayOutputStream entries = new ByteArrayOutputStream();
+        DataOutputStream e = new DataOutputStream(entries);
+        for (int i = 0; i < types.length; i++) {
+            byte[] png = png(draw(sizes[i]));
+            e.writeBytes(types[i]);
+            e.writeInt(8 + png.length);
+            e.write(png);
+        }
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        DataOutputStream f = new DataOutputStream(file);
+        f.writeBytes("icns");
+        f.writeInt(8 + entries.size());
+        f.write(entries.toByteArray());
+        return file.toByteArray();
     }
 
     static BufferedImage draw(int s) {
