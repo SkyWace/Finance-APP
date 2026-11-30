@@ -57,17 +57,31 @@ jobs:
             > "$RUNNER_TEMP/sortie.log" 2>&1 &
           pid=$!
           sleep 40
-          cat "$RUNNER_TEMP/sortie.log" || true
+          screencapture -x "$RUNNER_TEMP/capture-${{ matrix.runner }}.png" || true
           if ! kill -0 "$pid" 2>/dev/null; then
+            cat "$RUNNER_TEMP/sortie.log" || true
             echo "::error::L'application s'est arretee au demarrage"
             exit 1
           fi
           kill "$pid"
-          if grep -E "ERROR|Exception" "$RUNNER_TEMP/sortie.log" | grep -v "JAVA_OPTIONS"; then
+          sleep 3
+          # Sortie et journaux de l'application (avant le deverrouillage d'un profil, seule la
+          # sortie standard existe ; dossier d'essai, ou dossier normal si l'option n'a pas ete prise)
+          cat "$RUNNER_TEMP/sortie.log"
+          find "$data" "$HOME/Library/Application Support/financeapp" -name "*.log" -print -exec cat {} \; 2>/dev/null || true
+          if grep -E " ERROR |Exception" "$RUNNER_TEMP/sortie.log" \
+            || find "$data" "$HOME/Library/Application Support/financeapp" -name "*.log" -exec grep -lE " ERROR |Exception" {} + 2>/dev/null | grep -q .; then
             echo "::error::Erreur au demarrage"
             exit 1
           fi
           echo "Demarrage correct"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: capture-${{ matrix.runner }}
+          path: ${{ runner.temp }}/capture-*.png
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v7
         with:
