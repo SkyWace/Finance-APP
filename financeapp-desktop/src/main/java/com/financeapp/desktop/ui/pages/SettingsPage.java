@@ -49,7 +49,7 @@ public final class SettingsPage extends Page {
 
     @Override
     public void refresh() {
-        content.getChildren().setAll(generalSection(), userSection(), securitySection(), privacySection(), backupSection(), updateSection(), aboutSection());
+        content.getChildren().setAll(generalSection(), userSection(), securitySection(), privacySection(), backupSection(), remoteBackupSection(), updateSection(), aboutSection());
     }
 
     private VBox generalSection() {
@@ -195,8 +195,11 @@ public final class SettingsPage extends Page {
         CheckBox privacy = new CheckBox("Masquer tous les montants (mode confidentialité)");
         privacy.selectedProperty().bindBidirectional(ctx.formats().privacyProperty());
         Label hint = Widgets.label("Raccourci : Ctrl+M, utilisable depuis n'importe quel écran (partage d'écran, lieu public).", "muted");
-        Label local = Widgets.label("Les données restent sur cet ordinateur : aucune donnée financière n'est envoyée "
-                + "à un serveur, aucune télémétrie.", "muted");
+        Label local = Widgets.label(ctx.services().remoteBackups().config().isPresent()
+                ? "Les données restent sur cet ordinateur. Seule une sauvegarde chiffrée part, à votre demande, dans votre "
+                + "dépôt GitHub privé (section Sauvegarde sur GitHub). Aucune télémétrie."
+                : "Les données restent sur cet ordinateur : aucune donnée financière n'est envoyée à un serveur, aucune "
+                + "télémétrie.", "muted");
         local.setWrapText(true);
         return Widgets.section("Confidentialité", privacy, hint, local);
     }
@@ -301,6 +304,154 @@ public final class SettingsPage extends Page {
 
     /** Resultat d'une verification : nouvelle version, a jour, ou erreur reseau (jamais d'exception affichee). */
     private record UpdateResult(java.util.Optional<com.financeapp.core.update.AvailableRelease> release, String error) {
+    }
+
+    /** Resultat d'une operation reseau (hors du fil de l'interface). */
+    private record RemoteOutcome(String message, String error) {
+    }
+
+    /**
+     * Sauvegarde dans un depot GitHub prive de l'utilisateur, pour passer d'un ordinateur a
+     * l'autre. Desactivee par defaut ; jeton conserve dans la base chiffree.
+     */
+    private VBox remoteBackupSection() {
+        var remote = ctx.services().remoteBackups();
+        var config = remote.config();
+        Label intro = Widgets.label("Facultatif, désactivé par défaut. Envoie vos sauvegardes chiffrées (comme celles "
+                + "ci-dessus) dans un dépôt GitHub privé qui vous appartient, pour retrouver vos données sur un autre "
+                + "ordinateur. Rien n'est lisible sans votre mot de passe maître ; aucun identifiant bancaire n'est envoyé.",
+                "muted");
+        intro.setWrapText(true);
+        Label result = Widgets.label("", "op-detail");
+        result.setWrapText(true);
+        result.managedProperty().bind(result.textProperty().isNotEmpty());
+
+        if (config.isEmpty()) {
+            javafx.scene.control.TextField repository = new javafx.scene.control.TextField(ctx.services().settings().remoteBackupRepository());
+            repository.setPromptText("propriétaire/dépôt, ex. SkyWace/finance-sauvegardes");
+            repository.setPrefColumnCount(28);
+            javafx.scene.control.TextField folder = new javafx.scene.control.TextField(ctx.services().settings().remoteBackupFolder());
+            folder.setPrefColumnCount(14);
+            javafx.scene.control.PasswordField token = new javafx.scene.control.PasswordField();
+            token.setPromptText("github_pat_…");
+            token.setPrefColumnCount(28);
+            Button enable = new Button("Vérifier et activer");
+            enable.getStyleClass().add("secondary");
+            enable.setOnAction(e -> {
+                com.financeapp.core.backup.RemoteBackupConfig candidate;
+                try {
+                    candidate = com.financeapp.core.backup.RemoteBackupConfig.of(repository.getText(), folder.getText(),
+                            token.getText());
+                } catch (IllegalArgumentException ex) {
+                    result.setText(ex.getMessage());
+                    return;
+                }
+                enable.setDisable(true);
+                result.setText("Vérification du dépôt…");
+                UiAsync.load(() -> {
+                    try {
+                        remote.enable(candidate);
+                        var sent = remote.uploadNow();
+                        return new RemoteOutcome("Activé. Première sauvegarde envoyée : " + sent.name(), null);
+                    } catch (IllegalArgumentException | java.io.IOException ex) {
+                        return new RemoteOutcome(null, ex.getMessage());
+                    }
+                }, outcome -> {
+                    enable.setDisable(false);
+                    if (outcome.error() != null) {
+                        result.setText(outcome.error());
+                    } else {
+                        token.clear();
+                        refresh();
+                    }
+                });
+            });
+            Label help = Widgets.label("Préparation, une seule fois : 1) sur github.com, créez un dépôt PRIVÉ (ex. "
+                    + "« finance-sauvegardes ») ; 2) Settings › Developer settings › Personal access tokens › Fine-grained "
+                    + "tokens : jeton limité à ce dépôt, autorisation « Contents : Read and write » ; 3) collez-le ici. Un "
+                    + "dépôt public est refusé. Sur l'autre ordinateur, mêmes réglages : la sauvegarde la plus récente "
+                    + "vous est proposée à l'ouverture.", "muted");
+            help.setWrapText(true);
+            return Widgets.section("Sauvegarde sur GitHub", intro,
+                    labeled("Dépôt GitHub privé", repository),
+                    labeled("Dossier dans le dépôt", folder),
+                    labeled("Jeton d'accès (fine-grained)", token),
+                    Widgets.row(enable), result, help);
+        }
+
+        var status = remote.status();
+        java.time.format.DateTimeFormatter when = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy 'à' HH:mm",
+                Formats.LOCALE);
+        Label state = Widgets.label("Activée : " + com.financeapp.infra.backup.RemoteBackupService.describe(config.get())
+                + " · cet ordinateur : « " + remote.computerName() + " »", "op-label");
+        state.setWrapText(true);
+        Label last = Widgets.label(status.lastUpload().map(t -> "Dernier envoi le "
+                + when.format(java.time.LocalDateTime.ofInstant(t, java.time.ZoneId.systemDefault()))).orElse("Aucun envoi "
+                + "depuis cet ordinateur pour l'instant.") + " Envoi automatique à chaque fermeture de l'application ; "
+                + "les " + com.financeapp.infra.backup.RemoteBackupService.KEEP + " plus récentes sont gardées dans le dépôt.",
+                "muted");
+        last.setWrapText(true);
+        Label error = Widgets.label(status.lastError().map(m -> "⚠ Dernier envoi échoué : " + m).orElse(""),
+                "amount-negative");
+        error.setWrapText(true);
+        error.managedProperty().bind(error.textProperty().isNotEmpty());
+
+        Button now = new Button("Envoyer maintenant");
+        now.getStyleClass().add("secondary");
+        now.setOnAction(e -> {
+            now.setDisable(true);
+            result.setText("Envoi en cours…");
+            UiAsync.load(() -> {
+                try {
+                    return new RemoteOutcome("Sauvegarde envoyée : " + remote.uploadNow().name(), null);
+                } catch (java.io.IOException | RuntimeException ex) {
+                    return new RemoteOutcome(null, ex.getMessage());
+                }
+            }, outcome -> refresh()); // l'etat (dernier envoi ou erreur) est relu
+        });
+        Button restore = new Button("Restaurer depuis GitHub…");
+        restore.getStyleClass().add("ghost");
+        restore.setOnAction(e -> {
+            restore.setDisable(true);
+            result.setText("Lecture du dépôt…");
+            UiAsync.load(() -> {
+                try {
+                    return remote.list();
+                } catch (java.io.IOException | RuntimeException ex) {
+                    return java.util.List.<com.financeapp.infra.backup.RemoteBackupService.RemoteBackup>of();
+                }
+            }, list -> {
+                restore.setDisable(false);
+                result.setText("");
+                if (list.isEmpty()) {
+                    result.setText("Aucune sauvegarde dans le dépôt (ou dépôt inaccessible).");
+                    return;
+                }
+                javafx.scene.control.ChoiceDialog<Choice<com.financeapp.infra.backup.RemoteBackupService.RemoteBackup>> choose =
+                        new javafx.scene.control.ChoiceDialog<>();
+                list.forEach(b -> choose.getItems().add(new Choice<>(b,
+                        com.financeapp.desktop.ui.dialogs.RemoteRestore.describe(b).replaceFirst("^faite sur ", "")
+                                + " · " + Math.max(1, b.size() / 1024) + " Ko")));
+                choose.setSelectedItem(choose.getItems().get(0));
+                choose.setTitle("Restaurer depuis GitHub");
+                choose.setHeaderText(null);
+                choose.setContentText("Sauvegarde :");
+                Dialogs.style(choose.getDialogPane(), window(), choose);
+                choose.showAndWait().ifPresent(c -> com.financeapp.desktop.ui.dialogs.RemoteRestore.start(ctx, window(),
+                        c.value(), this::refresh));
+            });
+        });
+        Button disable = new Button("Désactiver");
+        disable.getStyleClass().add("ghost");
+        disable.setOnAction(e -> {
+            if (Dialogs.confirm(window(), "Désactiver la sauvegarde sur GitHub", "Plus rien ne sera envoyé et le jeton "
+                    + "sera effacé de cet ordinateur. Les sauvegardes déjà envoyées restent dans le dépôt (supprimez-les "
+                    + "sur github.com si besoin).", "Désactiver")) {
+                remote.disable();
+                refresh();
+            }
+        });
+        return Widgets.section("Sauvegarde sur GitHub", intro, state, last, error, Widgets.row(now, restore, disable), result);
     }
 
     private VBox updateSection() {

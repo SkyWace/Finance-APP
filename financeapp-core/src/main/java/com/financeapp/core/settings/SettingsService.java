@@ -23,6 +23,10 @@ public final class SettingsService {
     static final String UPDATE_CHECK = "update.check_enabled";
     static final String UPDATE_LAST_CHECK = "update.last_check";
     static final String UPDATE_IGNORED = "update.ignored_version";
+    static final String REMOTE_ENABLED = "backup.github.enabled";
+    static final String REMOTE_REPOSITORY = "backup.github.repository";
+    static final String REMOTE_FOLDER = "backup.github.folder";
+    static final String REMOTE_TOKEN = "backup.github.token";
 
     public static final int MIN_BACKUPS_KEPT = 2;
 
@@ -191,6 +195,48 @@ public final class SettingsService {
 
     public void setIgnoredUpdateVersion(String version) {
         repository.put(UPDATE_IGNORED, version);
+    }
+
+    // ------------------------------------------------------------------ sauvegarde sur GitHub
+
+    /**
+     * Envoi des sauvegardes vers un depot GitHub prive : desactive par defaut. Le jeton est
+     * conserve dans cette base chiffree, jamais en clair sur le disque.
+     */
+    public java.util.Optional<com.financeapp.core.backup.RemoteBackupConfig> remoteBackup() {
+        if (!bool(REMOTE_ENABLED, false)) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return java.util.Optional.of(com.financeapp.core.backup.RemoteBackupConfig.of(
+                    repository.get(REMOTE_REPOSITORY).orElse(""), repository.get(REMOTE_FOLDER).orElse(""),
+                    repository.get(REMOTE_TOKEN).orElse("")));
+        } catch (IllegalArgumentException e) {
+            return java.util.Optional.empty();
+        }
+    }
+
+    public void enableRemoteBackup(com.financeapp.core.backup.RemoteBackupConfig config) {
+        repository.put(REMOTE_REPOSITORY, config.repository());
+        repository.put(REMOTE_FOLDER, config.folder());
+        repository.put(REMOTE_TOKEN, config.token());
+        repository.put(REMOTE_ENABLED, "true");
+    }
+
+    /** Desactive l'envoi et efface le jeton (le depot et le dossier restent proposes). */
+    public void disableRemoteBackup() {
+        repository.put(REMOTE_ENABLED, "false");
+        repository.put(REMOTE_TOKEN, "");
+    }
+
+    /** Depot et dossier saisis la derniere fois (pour preremplir le formulaire). */
+    public String remoteBackupRepository() {
+        return repository.get(REMOTE_REPOSITORY).orElse("");
+    }
+
+    public String remoteBackupFolder() {
+        return repository.get(REMOTE_FOLDER).filter(f -> !f.isBlank())
+                .orElse(com.financeapp.core.backup.RemoteBackupConfig.DEFAULT_FOLDER);
     }
 
     private boolean bool(String key, boolean defaultValue) {

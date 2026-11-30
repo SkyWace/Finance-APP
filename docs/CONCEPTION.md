@@ -1048,3 +1048,50 @@ les rapprochements et « À valider ». Détails, choix et points restant à val
   sauvegarde WebCrypto ; `WebImportTest` la déchiffre, l'importe et retrouve exactement
   les soldes et le disponible réel du site ; un second import n'ajoute rien ; défaire
   l'import rend l'état initial.
+
+## 27. Application macOS, sauvegarde sur GitHub
+
+### Paquet macOS
+- `packaging/macos/build-dmg.sh` : même chaîne que Windows (jlink, jpackage), type
+  `dmg`, icône `.icns` produite par `packaging/icon/IconGenerator.java` (PNG 16 à 1024 px
+  dans le conteneur ICNS). jpackage ne vise que le processeur de la machine : deux
+  paquets, Apple Silicon et Intel. macOS refuse une version de paquet commençant par 0 :
+  0.x.y devient 1.x.y pour le Finder (l'application affiche sa vraie version).
+- Workflow `.github/workflows/macos.yml` : tests sur macOS, construction, installation
+  depuis le `.dmg`, démarrage réel de l'application (40 s sur un dossier vierge, journaux
+  sans erreur, capture d'écran en artefact), puis ajout des `.dmg` à la release (créée si
+  besoin ; le workflow Windows ajoute son `.msi` à la même release).
+- Non signé ni notarisé (programme développeur Apple) : contournement Gatekeeper documenté.
+
+### Sauvegarde sur GitHub (facultative, désactivée par défaut)
+- But : passer d'un ordinateur à l'autre. Ce n'est pas une synchronisation : une
+  sauvegarde restaurée remplace les données (avec copie de sécurité).
+- Seuls partent les fichiers de sauvegarde **déjà chiffrés** (base SQLCipher + fichier
+  `.key`, clé enveloppée par Argon2id/mot de passe maître). Aucune donnée en clair,
+  aucun identifiant bancaire. Exception assumée et explicite au « local par défaut » :
+  l'utilisateur l'active, choisit le dépôt et fournit le jeton.
+- **Dépôt privé obligatoire** : un dépôt public est refusé (fichiers chiffrés téléchargeables
+  par tous, attaque hors ligne sur le mot de passe).
+- Jeton fine-grained de l'utilisateur, conservé dans la base chiffrée (réglage), envoyé
+  uniquement dans l'en-tête `Authorization` vers `api.github.com`, jamais journalisé
+  (`RemoteBackupConfig.toString()` le masque, messages d'erreur rédigés sans le corps des
+  réponses). Désactiver efface le jeton.
+- Port `RemoteBackupStore` (cœur), adaptateur `GitHubBackupStore` (module réseau
+  `banksync`) : API REST et API Git (blobs, arbre, commit, déplacement de la branche
+  sans forcer) ; un seul commit ajoute la nouvelle sauvegarde et retire les plus
+  anciennes ; dépôt vide initialisé par un `LISEZMOI.md` ; fichiers jusqu'à 95 Mo.
+- `RemoteBackupService` (infra) : noms `financeapp-AAAAMMJJ-HHMMSS-<ordinateur>.db` (+ `.key`),
+  jamais écrasés ; 30 conservées ; envoi à la fermeture après la sauvegarde automatique
+  (échec retenu et affiché, sans bloquer la fermeture) et à la demande ; à l'ouverture,
+  proposition de la sauvegarde la plus récente faite ailleurs. Le suivi (dernière
+  sauvegarde envoyée ou restaurée, date, erreur) est dans un fichier propre à
+  l'ordinateur (`sauvegarde-github.properties`), hors de la base : une restauration
+  remplace la base et ne doit pas faire reproposer la même sauvegarde.
+- Restauration : téléchargement dans un dossier dédié, puis restauration habituelle
+  (`BackupService.scheduleRestore` : vérification, mot de passe de l'autre installation,
+  application au démarrage suivant avec copie de sécurité brute), puis téléchargement effacé.
+- Tests : faux serveur GitHub (`GitHubBackupStoreTest` : dépôt vide, commit unique,
+  gros fichier relu à l'identique, jeton jamais dans une adresse, erreurs) ; deux
+  ordinateurs (`RemoteBackupServiceTest` : refus d'un dépôt public, envoi, restauration
+  sur l'autre ordinateur avec son mot de passe, plus reproposée après redémarrage,
+  retour dans l'autre sens, rotation à 30, erreur d'envoi retenue).

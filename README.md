@@ -49,7 +49,7 @@ Barre latérale **organisable**, comme une barre des tâches : **« Organiser le
 | Simulations | **What If?** : achat financé à crédit, nouvelle charge ou rentrée, crédit, arrêt d'une récurrence ; disponible, reste à vivre et capacité d'épargne **avant / après**, mois par mois, courbe de solde, objectifs ; ne modifie jamais les données réelles |
 | Crédits | Capital restant, mensualité, prochaine échéance, progression, **tableau d'amortissement**, taux estimé si inconnu ; mensualités reliées à une récurrence (comptées une seule fois) |
 | Catégories | Catégories par défaut + personnelles, sous-catégories, archivage ; **étiquettes** (usage et totaux, renommer, supprimer) |
-| Paramètres | Devise de référence, échéance par défaut, **sécurité** (verrouillage auto, changement de mot de passe, nouvelle clé de récupération), **mode confidentialité**, sauvegardes chiffrées (auto à la fermeture avec rotation, export, restauration), **mises à jour** (recherche des nouvelles versions, désactivée par défaut) |
+| Paramètres | Devise de référence, échéance par défaut, **sécurité** (verrouillage auto, changement de mot de passe, nouvelle clé de récupération), **mode confidentialité**, sauvegardes chiffrées (auto à la fermeture avec rotation, export, restauration), **sauvegarde sur GitHub** (facultative : dépôt privé, pour passer d'un ordinateur à l'autre), **mises à jour** (recherche des nouvelles versions, désactivée par défaut) |
 
 ## Plusieurs utilisateurs
 
@@ -100,6 +100,49 @@ financière envoyée) et affiche un bandeau « Voir la nouvelle version » /
 « Plus tard ». Rien n'est téléchargé ni installé automatiquement : on installe
 le nouveau `.msi` par-dessus l'ancien, les données sont conservées.
 
+## Passer d'un ordinateur à l'autre (sauvegarde sur GitHub)
+
+Facultatif, **désactivé par défaut**. *Paramètres → Sauvegarde sur GitHub* envoie les
+sauvegardes chiffrées (les mêmes que les sauvegardes locales : base SQLCipher et son
+fichier `.key`) dans **un dépôt GitHub privé** qui vous appartient. Rien n'y est
+lisible sans le mot de passe maître ; aucun identifiant bancaire n'est envoyé.
+
+1. Sur github.com, créez un dépôt **privé** (ex. `finance-sauvegardes`). Un dépôt
+   public est refusé : n'importe qui pourrait télécharger les fichiers chiffrés et
+   tenter de deviner le mot de passe. N'utilisez pas le dépôt du code de l'application.
+2. *Settings → Developer settings → Personal access tokens → Fine-grained tokens* :
+   jeton limité à ce dépôt, autorisation *Contents : Read and write*.
+3. Dans l'application : dépôt (`propriétaire/nom`), dossier (`sauvegarde` par défaut),
+   jeton, puis *Vérifier et activer*. Le jeton est conservé dans la base chiffrée.
+4. Ensuite, une sauvegarde est envoyée **à chaque fermeture** de l'application
+   (*Envoyer maintenant* à tout moment). Les 30 plus récentes sont gardées dans le
+   dossier ; chaque fichier porte la date et le nom de l'ordinateur.
+5. Sur l'autre ordinateur : même réglage. À l'ouverture, la sauvegarde la plus
+   récente faite ailleurs est proposée (*Restaurer…* ou *Garder mes données*) ; on peut
+   aussi choisir une sauvegarde dans *Paramètres → Sauvegarde sur GitHub → Restaurer
+   depuis GitHub…*. On déverrouille ensuite avec le mot de passe de l'ordinateur
+   d'origine. Les données remplacées sont d'abord copiées (copie de sécurité).
+
+Ce n'est pas une synchronisation : la dernière sauvegarde restaurée remplace les
+données. Fermez l'application sur un ordinateur (envoi) avant de l'ouvrir sur l'autre.
+
+## Installer (macOS)
+
+Sur la page *Releases* : `FinanceApp-<version>-mac-apple-silicon.dmg` (Mac M1, M2,
+M3…) ou `FinanceApp-<version>-mac-intel.dmg` (Mac Intel ; menu Pomme → *À propos de ce
+Mac* pour savoir lequel). Ouvrir le `.dmg` puis glisser **FinanceApp** dans
+*Applications*. Le runtime Java est embarqué. Données :
+`~/Library/Application Support/financeapp`.
+
+L'application n'est pas signée par Apple (abonnement développeur payant) : au premier
+lancement, macOS la bloque. *Réglages Système → Confidentialité et sécurité* → en bas,
+*Ouvrir quand même* (ou, dans le Terminal :
+`xattr -dr com.apple.quarantine /Applications/FinanceApp.app`).
+
+Construction : workflow *Application macOS* (Mac Apple Silicon et Intel de GitHub,
+avec essai de démarrage), ou sur un Mac avec JDK 21 et Maven :
+`packaging/macos/build-dmg.sh`.
+
 ## Installer (Windows)
 
 L'installateur `.msi` embarque son propre runtime Java : **rien d'autre à
@@ -137,9 +180,9 @@ Même configuration sous Linux, pour vérifier le paquet sans Windows :
    développement suivante (`X.Y.(Z+1)-SNAPSHOT`).
 3. Poser l'étiquette sur le commit « Version X.Y.Z » :
    `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`.
-   Le workflow *Installateur Windows* construit le `.msi` et publie la
-   *release* avec le texte de `docs/releases/vX.Y.Z.md` (sinon notes
-   automatiques de GitHub). Pour corriger ce texte après coup : *Actions* →
+   Les workflows *Installateur Windows* et *Application macOS* construisent le
+   `.msi` et les deux `.dmg` et les joignent à la *release* (créée avec le texte de
+   `docs/releases/vX.Y.Z.md`, sinon notes automatiques de GitHub). Pour corriger ce texte après coup : *Actions* →
    *Notes de release* → *Run workflow* avec l'étiquette.
 
 ## Lancer depuis les sources
@@ -242,7 +285,7 @@ devise), centimes (`INTEGER`) en base. Dates : `java.time`.
 - Synchronisation bancaire : **prototype** (Enable Banking), à valider avec un
   vrai compte ; étude, choix et limites dans
   [`docs/ETUDE-V5-SYNCHRONISATION-BANCAIRE.md`](docs/ETUDE-V5-SYNCHRONISATION-BANCAIRE.md).
-- Installateur Windows non signé (avertissement SmartScreen) ; pas encore de
-  paquet macOS (même script jpackage à adapter : `.dmg`, notarisation Apple).
+- Installateurs non signés : avertissement SmartScreen sous Windows, blocage
+  Gatekeeper au premier lancement sous macOS (pas de notarisation Apple).
 - Pas de mise à jour automatique : l'application signale une nouvelle version
   (si l'option est cochée), l'installation reste manuelle.

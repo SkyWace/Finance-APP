@@ -105,6 +105,8 @@ public final class MainWindow {
     private Page current;
     private Button userButton;
     private final HBox updateBar = new HBox(12);
+    /** Sauvegarde plus recente sur GitHub (faite sur un autre ordinateur). */
+    private final HBox remoteBar = new HBox(12);
 
     public MainWindow(AppServices services, Stage stage, SecurityControls security) {
         Formats formats = new Formats();
@@ -117,7 +119,9 @@ public final class MainWindow {
         center.getStyleClass().add("content");
         updateBar.setVisible(false);
         updateBar.managedProperty().bind(updateBar.visibleProperty());
-        VBox main = new VBox(buildHeader(), updateBar, center);
+        remoteBar.setVisible(false);
+        remoteBar.managedProperty().bind(remoteBar.visibleProperty());
+        VBox main = new VBox(buildHeader(), updateBar, remoteBar, center);
         VBox.setVgrow(center, javafx.scene.layout.Priority.ALWAYS);
         root.setCenter(main);
 
@@ -138,6 +142,51 @@ public final class MainWindow {
         updateInboxBadge();
         show("dashboard");
         checkForUpdate();
+        checkRemoteBackup();
+    }
+
+    /**
+     * Sauvegarde sur GitHub (si l'utilisateur l'a activee) plus recente que la derniere
+     * envoyee ou restauree ici : proposee a l'ouverture. Une erreur reseau est ignoree.
+     */
+    private void checkRemoteBackup() {
+        var remote = ctx.services().remoteBackups();
+        if (remote.config().isEmpty()) {
+            return;
+        }
+        com.financeapp.desktop.ui.common.UiAsync.load(() -> {
+            try {
+                return remote.newerElsewhere();
+            } catch (java.io.IOException | RuntimeException e) {
+                return java.util.Optional.<com.financeapp.infra.backup.RemoteBackupService.RemoteBackup>empty();
+            }
+        }, found -> found.ifPresent(this::showRemoteBar));
+    }
+
+    private void showRemoteBar(com.financeapp.infra.backup.RemoteBackupService.RemoteBackup backup) {
+        Label text = Widgets.label("Une sauvegarde plus récente, "
+                + com.financeapp.desktop.ui.dialogs.RemoteRestore.describe(backup) + ", est disponible sur GitHub.",
+                "op-label");
+        text.setWrapText(true);
+        Button restore = new Button("Restaurer…");
+        restore.getStyleClass().addAll("primary", "compact");
+        restore.setOnAction(e -> com.financeapp.desktop.ui.dialogs.RemoteRestore.start(ctx, root.getScene().getWindow(),
+                backup, () -> remoteBar.setVisible(false)));
+        Button keep = new Button("Garder mes données");
+        keep.getStyleClass().addAll("ghost", "compact");
+        keep.setTooltip(new Tooltip("Ne plus proposer cette sauvegarde (elle reste disponible dans Paramètres > Sauvegardes)"));
+        keep.setOnAction(e -> {
+            try {
+                ctx.services().remoteBackups().dismiss(backup);
+            } catch (java.io.IOException ex) {
+                // sans consequence : elle sera reproposee
+            }
+            remoteBar.setVisible(false);
+        });
+        remoteBar.getChildren().setAll(Widgets.label("⇩", "op-label"), text, Widgets.spacer(), restore, keep);
+        remoteBar.setAlignment(Pos.CENTER_LEFT);
+        remoteBar.getStyleClass().setAll("update-bar");
+        remoteBar.setVisible(true);
     }
 
     /**
@@ -186,7 +235,8 @@ public final class MainWindow {
         Label brand = Widgets.label(appName, "brand");
         Label tagline = Widgets.label("Finances personnelles", "brand-tagline");
         buildNav();
-        Label local = Widgets.label("● Données locales · hors ligne", "sidebar-footer");
+        Label local = Widgets.label(ctx.services().remoteBackups().config().isPresent()
+                ? "● Données locales · sauvegarde chiffrée sur GitHub" : "● Données locales · hors ligne", "sidebar-footer");
         javafx.scene.control.ScrollPane navScroll = new javafx.scene.control.ScrollPane(nav);
         navScroll.setFitToWidth(true);
         navScroll.getStyleClass().add("nav-scroll");

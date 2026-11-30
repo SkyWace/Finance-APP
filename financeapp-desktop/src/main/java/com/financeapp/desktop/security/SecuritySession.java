@@ -245,14 +245,27 @@ public final class SecuritySession implements SecurityControls {
         }
     }
 
-    /** Sauvegarde automatique (si activee) tant que la base est encore ouverte. */
+    /**
+     * Sauvegarde automatique (si activee) tant que la base est encore ouverte, puis envoi
+     * sur GitHub si l'utilisateur l'a active.
+     */
     public void backupBeforeClosing() {
         try {
             if (context != null && key.isUnlocked()) {
                 SettingsService settings = context.getBean(SettingsService.class);
                 BackupService backups = context.getBean(BackupService.class);
-                if (settings.autoBackupEnabled() && !backups.hasPendingRestore()) {
-                    backups.createAutomaticBackup(settings.autoBackupKeep());
+                var remote = context.getBean(com.financeapp.infra.backup.RemoteBackupService.class);
+                boolean toGitHub = remote.config().isPresent();
+                if ((settings.autoBackupEnabled() || toGitHub) && !backups.hasPendingRestore()) {
+                    var info = backups.createAutomaticBackup(settings.autoBackupKeep());
+                    if (toGitHub) {
+                        try {
+                            remote.upload(info.file());
+                        } catch (Exception e) {
+                            // Message sans jeton ni donnee ; affiche aussi dans Parametres > Sauvegardes
+                            log.warn("Envoi de la sauvegarde sur GitHub impossible : {}", e.getMessage());
+                        }
+                    }
                 }
             }
         } catch (Exception e) {

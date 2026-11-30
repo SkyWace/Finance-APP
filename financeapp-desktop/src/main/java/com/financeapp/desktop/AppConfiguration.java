@@ -368,4 +368,32 @@ public class AppConfiguration {
                                 DatabaseMigrator migrator, Clock clock) {
         return new BackupService(dataSource, directories, databaseKey, migrator.latestKnownVersion(), clock);
     }
+
+    @Bean
+    com.financeapp.core.port.RemoteBackupStore remoteBackupStore() {
+        return new com.financeapp.banksync.backup.GitHubBackupStore();
+    }
+
+    @Bean
+    com.financeapp.infra.backup.RemoteBackupService remoteBackupService(BackupService backups,
+            com.financeapp.core.port.RemoteBackupStore store, SettingsService settings, AppDirectories directories,
+            Clock clock) {
+        return new com.financeapp.infra.backup.RemoteBackupService(backups, store, settings, directories, clock,
+                computerName());
+    }
+
+    /** Nom de cet ordinateur, affiche sur les autres (sans resolution reseau). */
+    static String computerName() {
+        for (String variable : new String[] {"COMPUTERNAME", "HOSTNAME"}) {
+            String value = System.getenv(variable);
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        try {
+            return java.net.InetAddress.getLocalHost().getHostName();
+        } catch (java.io.IOException e) {
+            return System.getProperty("user.name", "ordinateur");
+        }
+    }
 }
