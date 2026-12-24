@@ -180,8 +180,8 @@ private struct RecoverForm: View {
             .foregroundStyle(Palette.muted)
         TextField("XXXX-XXXX-XXXX-…", text: $key, axis: .vertical)
             .textInputAutocapitalization(.characters).monospaced().modifier(Field())
-        SecureField("Nouveau mot de passe", text: $password).modifier(Field())
-        SecureField("Confirmation", text: $again).modifier(Field())
+        SecureField("Nouveau mot de passe", text: $password).newMasterPassword().modifier(Field())
+        SecureField("Confirmation", text: $again).newMasterPassword().modifier(Field())
         SlowButton(title: "Récupérer mon accès", busyTitle: "Vérification…", disabled: key.isEmpty || password.isEmpty,
                    trigger: $submit) {
             try checkSame(password, again)
@@ -212,9 +212,9 @@ private struct CreateForm: View {
             .foregroundStyle(Palette.muted)
         TextField("Votre nom", text: $name).focused($focus, equals: .name).submitLabel(.next)
             .onSubmit { focus = .password }.modifier(Field())
-        SecureField("Mot de passe maître", text: $password).focused($focus, equals: .password).submitLabel(.next)
+        SecureField("Mot de passe maître", text: $password).newMasterPassword().focused($focus, equals: .password).submitLabel(.next)
             .onSubmit { focus = .again }.modifier(Field())
-        SecureField("Confirmation", text: $again).focused($focus, equals: .again).submitLabel(.go)
+        SecureField("Confirmation", text: $again).newMasterPassword().focused($focus, equals: .again).submitLabel(.go)
             .onSubmit { submit += 1 }.modifier(Field())
         Hint("Au moins \(ProfileRecord.minPasswordLength) caractères. Une phrase facile à retenir est idéale.")
         SlowButton(title: "Créer le profil", busyTitle: "Création…", disabled: password.isEmpty, trigger: $submit) {

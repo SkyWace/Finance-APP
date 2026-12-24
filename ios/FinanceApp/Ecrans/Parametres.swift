@@ -178,8 +178,8 @@ private struct PasswordSheet: View {
         } fields: {
             Section {
                 SecureField("Mot de passe actuel", text: $current).textContentType(.password)
-                SecureField("Nouveau mot de passe", text: $next)
-                SecureField("Confirmation", text: $again)
+                SecureField("Nouveau mot de passe", text: $next).newMasterPassword()
+                SecureField("Confirmation", text: $again).newMasterPassword()
             } footer: {
                 Text("Au moins \(ProfileRecord.minPasswordLength) caractères. Votre clé de récupération reste valable.")
             }

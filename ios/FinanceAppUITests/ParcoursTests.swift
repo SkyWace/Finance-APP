@@ -120,7 +120,7 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(ok, "\(e)", line: line)
     }
 
-    /// Un simulateur encore froid perd parfois des lettres : la saisie est relue, et refaite deux fois au plus.
+    /// Saisit puis relit : un panneau du systeme peut avaler la frappe sans erreur. Deux reprises au plus.
     private func type(_ value: String, in field: XCUIElement, line: UInt = #line) {
         wait(field, line: line)
         for attempt in 1...3 {

@@ -40,6 +40,13 @@ struct EditorForm<Fields: View>: View {
     }
 }
 
+extension View {
+    /// Sans ce type, iOS remplace le clavier par « Utiliser un mot de passe securise ? » des qu'il voit
+    /// deux champs secrets : il en inventerait un, range dans le trousseau, que personne n'aurait lu.
+    /// Il n'existe pas de reglage officiel ; `.oneTimeCode` est le seul type qui ecarte cette proposition.
+    func newMasterPassword() -> some View { textContentType(.oneTimeCode) }
+}
+
 func parsedAmount(_ text: String, allowNegative: Bool = false) throws -> Cents {
     guard let value = Money.parse(text), allowNegative || value > 0 else {
         throw BusinessError(allowNegative ? "Montant invalide (ex. 1250,30)" : "Le montant doit être un nombre positif (ex. 12,50)")
