@@ -22,7 +22,10 @@ struct EditorForm<Fields: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    // Une croix : « Annuler » en toutes lettres coupait le titre sur iPhone.
+                    Button { dismiss() } label: { Label("Annuler", systemImage: "xmark").labelStyle(.iconOnly) }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action) {
                         do {
