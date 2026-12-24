@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { emptyData, upgradeData } from '../domain/defaults';
 import type { FinanceData } from '../domain/types';
-import { onMirrorStatus } from './mirror';
 import * as vault from './vault';
 
 /**
@@ -13,8 +12,6 @@ export interface SessionState {
   data?: FinanceData;
   /** Derniere erreur d'enregistrement (affichee, jamais ignoree). */
   saveError?: string;
-  /** Echec de la copie de secours (application iPhone / iPad). */
-  mirrorError?: string;
   saving: boolean;
 }
 
@@ -30,12 +27,6 @@ function set(next: Partial<SessionState>): void {
   state = { ...state, ...next };
   listeners.forEach((l) => l());
 }
-
-onMirrorStatus((mirrorError) => {
-  if (mirrorError !== state.mirrorError) {
-    set({ mirrorError });
-  }
-});
 
 export function getState(): SessionState {
   return state;

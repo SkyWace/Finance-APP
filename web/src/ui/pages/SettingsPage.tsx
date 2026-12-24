@@ -6,7 +6,7 @@ import { saveTransaction } from '../../domain/operations';
 import { deleteCurrent, flush, lock, mutate, preferProfile, renameCurrent, useData, useSession } from '../../store/session';
 import { changePassword, exportBackup, importBackup, MIN_PASSWORD_LENGTH, renewRecoveryKey } from '../../store/vault';
 import { AccountSelect, Dialog, ErrorText, Money, useAction } from '../common';
-import { HERE, isNativeApp, OF_HERE, pickFile, SAVE_BACKUP_LABEL, saveFile } from '../../platform';
+import { HERE, OF_HERE, pickFile, SAVE_BACKUP_LABEL, saveFile } from '../../platform';
 import { getTheme, setTheme, type ThemeChoice } from '../theme';
 
 function PasswordDialog({ onClose }: { onClose: () => void }) {
@@ -91,8 +91,7 @@ function DeleteProfileDialog({ onClose }: { onClose: () => void }) {
         e.preventDefault();
         void run(() => deleteCurrent(password));
       }}>
-        <p className="full">Toutes les données de ce profil seront <strong>définitivement effacées {OF_HERE}</strong>{isNativeApp
-          && ', copie de secours automatique comprise'}. Les sauvegardes que vous avez enregistrées ailleurs ne sont pas touchées.</p>
+        <p className="full">Toutes les données de ce profil seront <strong>définitivement effacées {OF_HERE}</strong>. Les sauvegardes que vous avez enregistrées ailleurs ne sont pas touchées.</p>
         <label htmlFor="del-pw">Mot de passe maître</label>
         <input id="del-pw" type="password" autoComplete="current-password" value={password}
           onChange={(e) => setPassword(e.target.value)} />
@@ -238,10 +237,8 @@ export function SettingsPage() {
               'application/json');
           })}>⇩ {SAVE_BACKUP_LABEL}</button>
         </div>
-        {isNativeApp && <p>Une <strong>copie de secours chiffrée</strong> est aussi tenue à jour automatiquement dans l'application
-          Fichiers → Sur mon iPhone / iPad → FinanceApp. Elle disparaît si vous supprimez l'application.</p>}
         <p className="hint">Le fichier est chiffré : il ne s'ouvre qu'avec votre mot de passe (ou votre clé de
-          récupération). {!isNativeApp && persisted === false && 'Le navigateur n\'a pas garanti la conservation de ces données en cas de '
+          récupération). {persisted === false && 'Le navigateur n\'a pas garanti la conservation de ces données en cas de '
           + 'manque de place : les sauvegardes sont d\'autant plus importantes.'} {usage}</p>
       </section>
       <section className="card section">
@@ -289,7 +286,7 @@ export function SettingsPage() {
       </section>
       <section className="card section">
         <h2>À propos</h2>
-        <p className="muted">{isNativeApp ? 'FinanceApp pour iPhone et iPad' : 'FinanceApp web'} · aucune donnée financière n'est envoyée sur Internet : tout est calculé et
+        <p className="muted">FinanceApp web · aucune donnée financière n'est envoyée sur Internet : tout est calculé et
           stocké {HERE}. Aucun compte en ligne, aucune publicité, aucun suivi.</p>
       </section>
       {dialog === 'password' && <PasswordDialog onClose={() => setDialog(null)} />}

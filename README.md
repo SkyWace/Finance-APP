@@ -22,8 +22,8 @@ toutes mes dépenses futures prises en compte ? »*
   l'autre sens, les opérations saisies sur le site (téléphone…) reviennent dans
   l'application : sauvegarde téléchargée depuis le site, puis *Paramètres → Sauvegardes →
   Importer depuis la version web…* (aperçu, doublons signalés, import annulable).
-- **iPhone et iPad** : la version web, installable depuis Safari ou comme application iOS.
-  Voir [`web/README-IOS.md`](web/README-IOS.md).
+- **iPhone et iPad** : une application native en Swift, qui ouvre les mêmes sauvegardes
+  chiffrées. Voir [`ios/README.md`](ios/README.md).
 
 ## Fonctionnalités
 
@@ -274,7 +274,8 @@ financeapp-core      domaine, moteurs (Recurrence, AvailableBalance, Forecast, I
 financeapp-infra     SQLite chiffré + Spring JDBC, migrations Flyway, sauvegardes, mot de passe maître
 financeapp-banksync  adaptateur Enable Banking (optionnel, lecture seule) et recherche de nouvelles versions — seul module qui accède au réseau
 financeapp-desktop   JavaFX (vues en code, thèmes sombre et clair en CSS) + Spring Boot (injection, configuration)
-web/                 version navigateur, iPhone et iPad (web/ios) : TypeScript + React, mêmes calculs, coffre chiffré WebCrypto (indépendante du Java)
+web/                 version navigateur : TypeScript + React, mêmes calculs, coffre chiffré WebCrypto (indépendante du Java)
+ios/                 application iPhone et iPad : Swift + SwiftUI, mêmes calculs, même coffre chiffré (CryptoKit)
 ```
 
 Montants : `BigDecimal` en mémoire (arrondi `HALF_EVEN`, échelle de la

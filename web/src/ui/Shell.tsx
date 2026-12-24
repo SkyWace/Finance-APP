@@ -158,12 +158,6 @@ export function Shell() {
               Faites une sauvegarde depuis les Paramètres.
             </div>
           )}
-          {session.mirrorError && (
-            <div className="banner warning" role="alert" style={{ margin: '12px 14px 0' }}>
-              La copie de secours automatique n'a pas pu être écrite : {session.mirrorError}. Vos données sont
-              enregistrées, mais faites une sauvegarde depuis les Paramètres.
-            </div>
-          )}
           <main className="content" id="contenu" key={page}>
             {page === 'dashboard' && <DashboardPage />}
             {page === 'accounts' && <AccountsPage />}

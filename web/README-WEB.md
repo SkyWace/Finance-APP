@@ -8,7 +8,9 @@ ensemble de fichiers statiques : aucun serveur d'application, aucune base de don
 en ligne, aucun compte à créer chez un tiers, aucune télémétrie. Héberger le site ne
 donne accès à aucune donnée.
 
-Sur **iPhone et iPad** (installation, sauvegardes) : [README-IOS.md](README-IOS.md).
+Sur **iPhone et iPad**, une [application native](../ios/README.md) ouvre les mêmes sauvegardes. À défaut,
+le site s'ajoute à l'écran d'accueil depuis Safari (*Partager → Sur l'écran d'accueil*) et fonctionne
+alors hors connexion ; ses données sont séparées de celles de Safari.
 
 ## Sécurité
 

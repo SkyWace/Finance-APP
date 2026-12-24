@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as session from '../store/session';
 import { HERE, pickFile } from '../platform';
-import { importBackup, listProfiles, MIN_PASSWORD_LENGTH, type ProfileSummary, restoreFromMirrors, WrongSecretError }
+import { importBackup, listProfiles, MIN_PASSWORD_LENGTH, type ProfileSummary, WrongSecretError }
   from '../store/vault';
 import { ErrorText, useAction } from './common';
 
@@ -23,7 +23,6 @@ export function LockScreen({ onCreated }: { onCreated: (recoveryKey: string) => 
 
   const refresh = async () => {
     try {
-      await restoreFromMirrors();
       const list = await listProfiles();
       setProfiles(list);
       const preferredId = session.takePreferredProfile();

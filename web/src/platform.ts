@@ -1,22 +1,12 @@
-import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
-import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
-
-/**
- * Differences entre le site et l'application iPhone / iPad (meme code, embarque par
- * Capacitor) : fichiers, barre d'etat et vocabulaire. Le reste de l'application n'a pas
- * a savoir ou elle tourne.
- */
-export const isNativeApp = Capacitor.isNativePlatform();
-
+/** Particularites de l'iPhone et de l'iPad, et vocabulaire selon la facon dont le site est ouvert. */
 const nav: (Navigator & { standalone?: boolean }) | undefined = typeof navigator === 'undefined' ? undefined : navigator;
 
 /** iPhone ou iPad (un iPad recent se presente comme un Mac, mais avec un ecran tactile). */
 export const isAppleMobile = !!nav && (/iPad|iPhone|iPod/.test(nav.userAgent)
   || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1));
 
-/** Ouverte depuis son icone (application iOS, ou site ajoute a l'ecran d'accueil). */
-export const isInstalled = isNativeApp || nav?.standalone === true
+/** Ouvert depuis son icone (site ajoute a l'ecran d'accueil). */
+export const isInstalled = nav?.standalone === true
   || (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches === true);
 
 /** « dans ce navigateur » / « sur cet appareil », selon l'endroit ou vivent les donnees. */
@@ -32,20 +22,6 @@ function isCancel(e: unknown): boolean {
 
 /** Remet un fichier texte a l'utilisateur : partage sur iPhone / iPad, telechargement ailleurs. */
 export async function saveFile(fileName: string, content: string, type: string): Promise<void> {
-  if (isNativeApp) {
-    const { uri } = await Filesystem.writeFile({ path: fileName, data: content, directory: Directory.Cache,
-      encoding: Encoding.UTF8 });
-    try {
-      await Share.share({ files: [uri] });
-    } catch (e) {
-      if (!isCancel(e)) {
-        throw e;
-      }
-    } finally {
-      await Filesystem.deleteFile({ path: fileName, directory: Directory.Cache });
-    }
-    return;
-  }
   if (isAppleMobile && navigator.canShare) {
     const file = new File([content], fileName, { type: type.split(';')[0] });
     if (navigator.canShare({ files: [file] })) {
@@ -95,8 +71,4 @@ export function pickFile(accept: string, onPicked: (file: File) => void): void {
 /** Heure et batterie lisibles sur le theme de l'application, meme s'il differe de celui du systeme. */
 export function applySystemBars(light: boolean): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f6f3ee' : '#12161f');
-  if (isNativeApp) {
-    SystemBars.setStyle({ style: light ? SystemBarsStyle.Light : SystemBarsStyle.Dark })
-      .catch((e: unknown) => console.warn('Barre d\'état', e));
-  }
 }
