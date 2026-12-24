@@ -73,6 +73,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/captures" && cd "$RUNNER_TEMP/captures"
           maestro --device "$SIMULATEUR" test --debug-output "$RUNNER_TEMP/captures/journal" \
             "$GITHUB_WORKSPACE/web/ios/essai/parcours.yaml"
+          xcrun simctl io "$SIMULATEUR" screenshot "$RUNNER_TEMP/captures/fin.png"
 
       - name: Copie de secours chiffree
         run: |
@@ -85,7 +86,8 @@ jobs:
         with:
           name: captures-${{ matrix.appareil }}
           path: ${{ runner.temp }}/captures/
-          if-no-files-found: ignore
+          include-hidden-files: true # Maestro range ses captures dans un dossier .maestro
+          if-no-files-found: warn
 
   ipa:
     runs-on: macos-26
