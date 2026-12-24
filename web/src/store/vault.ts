@@ -10,6 +10,8 @@
  * - Toute la cryptographie est celle du navigateur (WebCrypto) : aucun algorithme maison.
  */
 
+import { readMirrors, removeMirror, writeMirror } from './mirror';
+
 export const MIN_PASSWORD_LENGTH = 10;
 const PASSWORD_ITERATIONS = 600_000;
 const RECOVERY_ITERATIONS = 100_000; // cle de recuperation : 160 bits aleatoires
@@ -186,6 +188,7 @@ async function getRecord(id: string): Promise<ProfileRecord> {
 
 async function putRecord(record: ProfileRecord): Promise<void> {
   await tx('readwrite', (s) => s.put(record));
+  await writeMirror(record.id, backupText(record));
 }
 
 export async function listProfiles(): Promise<ProfileSummary[]> {
@@ -297,6 +300,8 @@ export async function renameProfile(id: string, name: string): Promise<string> {
 export async function deleteProfile(id: string, password: string): Promise<void> {
   const record = await getRecord(id);
   await unwrap(record.password, password, false);
+  // La copie de secours d'abord : sinon un profil supprime pourrait revenir.
+  await removeMirror(id);
   await tx('readwrite', (s) => s.delete(id));
 }
 
@@ -304,10 +309,13 @@ export async function deleteProfile(id: string, password: string): Promise<void>
 
 const BACKUP_FORMAT = 'financeapp-web-backup';
 
+function backupText(record: ProfileRecord): string {
+  return JSON.stringify({ format: BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), profile: record });
+}
+
 /** Sauvegarde chiffree : le profil tel quel (illisible sans son mot de passe ou sa cle de recuperation). */
 export async function exportBackup(id: string): Promise<string> {
-  const record = await getRecord(id);
-  return JSON.stringify({ format: BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), profile: record });
+  return backupText(await getRecord(id));
 }
 
 /**
@@ -330,7 +338,7 @@ export async function importBackup(text: string): Promise<ProfileSummary> {
   // Le contenu chiffre est lie a l'identifiant d'origine : on le garde ; un profil de meme
   // identifiant deja present n'est jamais ecrase.
   if (existing.some((e) => e.id === p.id)) {
-    throw new Error('Ce profil est déjà présent dans ce navigateur. Supprimez-le d\'abord si vous voulez le '
+    throw new Error('Ce profil est déjà présent ici. Supprimez-le d\'abord si vous voulez le '
       + 'remplacer par la sauvegarde.');
   }
   let name = String(p.name || 'Profil importé').slice(0, 40);
@@ -339,6 +347,23 @@ export async function importBackup(text: string): Promise<ProfileSummary> {
   }
   await putRecord({ ...p, name });
   return { id: p.id, name };
+}
+
+/**
+ * Application iPhone / iPad : si iOS a efface le stockage, reprend les profils depuis leur
+ * copie de secours. Ne touche a rien des qu'un profil existe.
+ */
+export async function restoreFromMirrors(): Promise<void> {
+  if ((await listProfiles()).length > 0) {
+    return;
+  }
+  for (const text of await readMirrors()) {
+    try {
+      await importBackup(text);
+    } catch (e) {
+      console.warn('Copie de secours illisible, ignorée', e); // les autres restent recuperables
+    }
+  }
 }
 
 /** Demande au navigateur de ne pas effacer ces donnees en cas de manque de place. */

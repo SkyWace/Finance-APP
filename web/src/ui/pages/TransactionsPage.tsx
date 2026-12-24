@@ -7,8 +7,9 @@ import { allTags, categoryPath } from '../../domain/operations';
 import { STATUS_LABELS, type Transaction, type TransactionStatus } from '../../domain/types';
 import { useData } from '../../store/session';
 import { TransactionDialog } from '../components/dialogs';
-import { AccountSelect, CategorySelect, Empty, Money, download, useToday } from '../common';
+import { AccountSelect, CategorySelect, Empty, Money, useAction, useToday, ErrorText } from '../common';
 import { useNav } from '../nav';
+import { saveFile } from '../../platform';
 
 type Period = 'ALL' | 'THIS_MONTH' | 'LAST_MONTH' | 'LAST_90' | 'THIS_YEAR';
 const PERIODS: Record<Period, string> = {
@@ -31,6 +32,8 @@ export function TransactionsPage() {
   const [max, setMax] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [editing, setEditing] = useState<Transaction | null>(null);
+
+  const [exportError, runExport] = useAction();
 
   const results = useMemo(() => {
     const [from, to] = period === 'THIS_MONTH' ? [startOfMonth(today), endOfMonth(today)]
@@ -78,12 +81,13 @@ export function TransactionsPage() {
             <div className="title">Fin du mois prévu</div><Money cents={endOfMonthBalance} signed tone /></div>
         </>}
         <button className="btn ghost" disabled={results.length === 0}
-          onClick={() => download(`operations-${today}.csv`, exportCsv(data, results), 'text/csv;charset=utf-8')}>
+          onClick={() => void runExport(() => saveFile(`operations-${today}.csv`, exportCsv(data, results), 'text/csv;charset=utf-8'))}>
           ⇪ Exporter (CSV)</button>
         <input type="search" placeholder="Rechercher un libellé…" value={text} onChange={(e) => setText(e.target.value)}
-          aria-label="Rechercher" style={{ maxWidth: 260 }} />
+          aria-label="Rechercher" className="search" />
       </div>
-      <div className="row" role="group" aria-label="Filtres">
+      <ErrorText text={exportError} />
+      <div className="row filters" role="group" aria-label="Filtres">
         <div style={{ minWidth: 160 }}>
           <AccountSelect accounts={data.accounts} value={accountId} onChange={setAccountId} emptyLabel="Tous les comptes" />
         </div>
@@ -117,21 +121,25 @@ export function TransactionsPage() {
             <thead>
               <tr>
                 <th>Date</th><th>Libellé</th><th className="hide-mobile">Catégorie</th><th className="hide-mobile">Compte</th>
-                <th>Statut</th><th className="num">Montant</th>
+                <th className="hide-mobile">Statut</th><th className="num">Montant</th>
               </tr>
             </thead>
             <tbody>
               {results.slice(0, limit).map((t) => (
                 <tr key={t.id} className="clickable" onClick={() => setEditing(t)} tabIndex={0}
                   onKeyDown={(e) => e.key === 'Enter' && setEditing(t)}>
-                  <td>{formatDate(t.date)}</td>
+                  <td><span className="hide-mobile">{formatDate(t.date)}</span>
+                    <span className="only-mobile muted">{formatDate(t.date).slice(0, 5)}</span></td>
                   <td>{t.label}{t.tags.length > 0 && <span className="muted"> {t.tags.map((x) => `[${x}]`).join(' ')}</span>}
+                    <div className="only-mobile detail">{accounts.get(t.accountId)}
+                      {t.date.slice(0, 4) !== today.slice(0, 4) && ` · ${t.date.slice(0, 4)}`}
+                      {t.status !== 'COMPLETED' && <> · <span className="badge warning">{STATUS_LABELS[t.status]}</span></>}</div>
                   </td>
                   <td className="hide-mobile">{t.type === 'TRANSFER'
                     ? `Virement ${t.amount < 0 ? 'vers' : 'depuis'} ${accounts.get(t.transferAccountId ?? -1) ?? ''}`
                     : categoryPath(data, t.categoryId)}</td>
                   <td className="hide-mobile">{accounts.get(t.accountId)}</td>
-                  <td><span className={`badge ${t.status === 'COMPLETED' ? 'positive' : t.status === 'CANCELLED' ? ''
+                  <td className="hide-mobile"><span className={`badge ${t.status === 'COMPLETED' ? 'positive' : t.status === 'CANCELLED' ? ''
                     : 'warning'}`}>{STATUS_LABELS[t.status]}</span></td>
                   <td className="num"><Money cents={t.amount} signed tone /></td>
                 </tr>

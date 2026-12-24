@@ -1,11 +1,10 @@
+import { useEffect, useRef, useState } from 'react';
 import { formatDate, formatMonthYear, formatShortDate, toEpochDay } from '../../domain/dates';
 import { formatMoney } from '../../domain/money';
 import type { Forecast, ForecastPoint } from '../../domain/forecast';
 import { usePrivacy } from '../common';
 
-const W = 760;
-const H = 260;
-const PAD = { left: 64, right: 14, top: 12, bottom: 28 };
+const PAD = { left: 64, right: 24, top: 12, bottom: 28 };
 
 function niceStep(range: number): number {
   const raw = range / 5;
@@ -20,6 +19,15 @@ function niceStep(range: number): number {
  */
 export function BalanceChart({ forecast }: { forecast: Forecast }) {
   const privacy = usePrivacy();
+  // Dessine a la largeur reelle : les textes gardent leur taille, sur iPhone comme sur grand ecran.
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(760);
+  useEffect(() => {
+    const observer = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width))));
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, []);
+  const H = Math.round(Math.min(300, Math.max(200, W * 0.36)));
   const points: ForecastPoint[] = [...forecast.history, ...forecast.projection];
   const x0 = toEpochDay(points[0].date);
   const x1 = Math.max(toEpochDay(points[points.length - 1].date), x0 + 1);
@@ -37,14 +45,15 @@ export function BalanceChart({ forecast }: { forecast: Forecast }) {
   const path = (list: ForecastPoint[]) => list
     .map((p, i) => `${i === 0 ? 'M' : 'L'}${sx(toEpochDay(p.date)).toFixed(1)},${sy(p.balance).toFixed(1)}`).join('');
   const span = x1 - x0;
-  const ticks = Array.from({ length: 7 }, (_, i) => Math.round(x0 + (span * i) / 6));
+  const tickCount = W < 480 ? 3 : 6;
+  const ticks = Array.from({ length: tickCount + 1 }, (_, i) => Math.round(x0 + (span * i) / tickCount));
   const yTicks: number[] = [];
   for (let v = min; v <= max; v += step) {
     yTicks.push(v);
   }
   const lowest = forecast.lowest;
   return (
-    <div className="chart">
+    <div className="chart" ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img"
         aria-label={`Évolution du solde du ${formatDate(points[0].date)} au ${formatDate(points[points.length - 1].date)}`
           + (privacy ? '' : `, point bas ${formatMoney(lowest.balance)} le ${formatDate(lowest.date)}`)}>

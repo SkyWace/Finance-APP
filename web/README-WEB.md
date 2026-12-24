@@ -8,6 +8,8 @@ ensemble de fichiers statiques : aucun serveur d'application, aucune base de don
 en ligne, aucun compte à créer chez un tiers, aucune télémétrie. Héberger le site ne
 donne accès à aucune donnée.
 
+Sur **iPhone et iPad** (installation, sauvegardes) : [README-IOS.md](README-IOS.md).
+
 ## Sécurité
 
 - Chaque profil est chiffré dans le navigateur (IndexedDB) en **AES-256-GCM**, avec une

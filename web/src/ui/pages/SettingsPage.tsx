@@ -5,7 +5,8 @@ import { HORIZON_LABELS, type HorizonType } from '../../domain/types';
 import { saveTransaction } from '../../domain/operations';
 import { deleteCurrent, flush, lock, mutate, preferProfile, renameCurrent, useData, useSession } from '../../store/session';
 import { changePassword, exportBackup, importBackup, MIN_PASSWORD_LENGTH, renewRecoveryKey } from '../../store/vault';
-import { AccountSelect, Dialog, ErrorText, Money, download, useAction } from '../common';
+import { AccountSelect, Dialog, ErrorText, Money, useAction } from '../common';
+import { HERE, isNativeApp, OF_HERE, pickFile, SAVE_BACKUP_LABEL, saveFile } from '../../platform';
 import { getTheme, setTheme, type ThemeChoice } from '../theme';
 
 function PasswordDialog({ onClose }: { onClose: () => void }) {
@@ -90,8 +91,8 @@ function DeleteProfileDialog({ onClose }: { onClose: () => void }) {
         e.preventDefault();
         void run(() => deleteCurrent(password));
       }}>
-        <p className="full">Toutes les données de ce profil seront <strong>définitivement effacées de ce navigateur</strong>.
-          Les sauvegardes que vous avez téléchargées ne sont pas touchées.</p>
+        <p className="full">Toutes les données de ce profil seront <strong>définitivement effacées {OF_HERE}</strong>{isNativeApp
+          && ', copie de secours automatique comprise'}. Les sauvegardes que vous avez enregistrées ailleurs ne sont pas touchées.</p>
         <label htmlFor="del-pw">Mot de passe maître</label>
         <input id="del-pw" type="password" autoComplete="current-password" value={password}
           onChange={(e) => setPassword(e.target.value)} />
@@ -227,24 +228,26 @@ export function SettingsPage() {
       </section>
       <section className="card section">
         <h2>Sauvegardes</h2>
-        <p>Vos données sont stockées <strong>uniquement dans ce navigateur</strong>, chiffrées avec votre mot de passe.
-          Téléchargez régulièrement une sauvegarde : si le navigateur est réinitialisé ou si vous changez d'ordinateur,
+        <p>Vos données sont stockées <strong>uniquement {HERE}</strong>, chiffrées avec votre mot de passe.
+          Enregistrez régulièrement une sauvegarde ailleurs : si l'appareil est perdu ou réinitialisé, ou si vous en changez,
           c'est elle qui vous permettra de tout retrouver (section ci-dessous, ou écran d'accueil → « Importer une sauvegarde »).</p>
         <div className="row">
           <button className="btn primary" onClick={() => run(async () => {
             await flush();
-            download(`financeapp-sauvegarde-${todayLocal()}.json`, await exportBackup(session.profile!.id),
+            await saveFile(`financeapp-sauvegarde-${todayLocal()}.json`, await exportBackup(session.profile!.id),
               'application/json');
-          })}>⇩ Télécharger une sauvegarde chiffrée</button>
+          })}>⇩ {SAVE_BACKUP_LABEL}</button>
         </div>
+        {isNativeApp && <p>Une <strong>copie de secours chiffrée</strong> est aussi tenue à jour automatiquement dans l'application
+          Fichiers → Sur mon iPhone / iPad → FinanceApp. Elle disparaît si vous supprimez l'application.</p>}
         <p className="hint">Le fichier est chiffré : il ne s'ouvre qu'avec votre mot de passe (ou votre clé de
-          récupération). {persisted === false && 'Le navigateur n\'a pas garanti la conservation de ces données en cas de '
+          récupération). {!isNativeApp && persisted === false && 'Le navigateur n\'a pas garanti la conservation de ces données en cas de '
           + 'manque de place : les sauvegardes sont d\'autant plus importantes.'} {usage}</p>
       </section>
       <section className="card section">
         <h2>Renvoyer vos saisies vers l'application desktop</h2>
         <ol style={{ margin: '0 0 12px', paddingLeft: 20 }}>
-          <li>Ici : <strong>« Télécharger une sauvegarde chiffrée »</strong> (section ci-dessus).</li>
+          <li>Ici : <strong>« {SAVE_BACKUP_LABEL} »</strong> (section ci-dessus).</li>
           <li>Dans l'application desktop : <strong>Paramètres → Sauvegardes → « Importer depuis la version web… »</strong>,
             puis le mot de passe de ce profil.</li>
           <li>Un aperçu montre les opérations nouvelles : seules celles absentes de l'application sont ajoutées, les cas
@@ -258,7 +261,7 @@ export function SettingsPage() {
         <ol style={{ margin: '0 0 12px', paddingLeft: 20 }}>
           <li>Dans l'application desktop : <strong>Paramètres → Sauvegardes → « Exporter pour la version web… »</strong>,
             choisissez un mot de passe et enregistrez le fichier <code>.json</code>.</li>
-          <li>Ici : choisissez ce fichier. Il devient un <strong>profil</strong> de ce navigateur (vos données actuelles
+          <li>Ici : choisissez ce fichier. Il devient un <strong>profil</strong> {OF_HERE} (vos données actuelles
             ne sont pas touchées).</li>
           <li>Ouvrez ce profil avec le mot de passe choisi à l'étape 1.</li>
         </ol>
@@ -270,22 +273,12 @@ export function SettingsPage() {
               Ouvrir ce profil maintenant</button>
           </div>
         ) : (
-          <button className="btn primary" onClick={() => {
-            const input = document.createElement('input');
-            input.type = 'file';
-            input.accept = '.json,application/json';
-            input.onchange = () => {
-              const file = input.files?.[0];
-              if (file) {
-                void runImport(async () => setImported(await importBackup(await file.text())));
-              }
-            };
-            input.click();
-          }}>⇧ Choisir le fichier exporté…</button>
+          <button className="btn primary" onClick={() => pickFile('.json,application/json',
+            (file) => void runImport(async () => setImported(await importBackup(await file.text()))))}>⇧ Choisir le fichier exporté…</button>
         )}
         <ErrorText text={importError} />
-        <p className="hint">Fonctionne aussi avec une sauvegarde téléchargée depuis ce site (autre navigateur, autre
-          ordinateur).</p>
+        <p className="hint">Fonctionne aussi avec une sauvegarde faite avec le site ou l'application iPhone / iPad, sur un autre
+          appareil.</p>
       </section>
       <section className="card section">
         <h2>Import d'un relevé bancaire</h2>
@@ -296,8 +289,8 @@ export function SettingsPage() {
       </section>
       <section className="card section">
         <h2>À propos</h2>
-        <p className="muted">FinanceApp web · aucune donnée financière n'est envoyée sur Internet : tout est calculé et
-          stocké dans ce navigateur. Aucun compte en ligne, aucune publicité, aucun suivi.</p>
+        <p className="muted">{isNativeApp ? 'FinanceApp pour iPhone et iPad' : 'FinanceApp web'} · aucune donnée financière n'est envoyée sur Internet : tout est calculé et
+          stocké {HERE}. Aucun compte en ligne, aucune publicité, aucun suivi.</p>
       </section>
       {dialog === 'password' && <PasswordDialog onClose={() => setDialog(null)} />}
       {dialog === 'recovery' && <RecoveryDialog onClose={() => setDialog(null)} />}

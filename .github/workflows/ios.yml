@@ -1,0 +1,117 @@
+# Application iPhone / iPad (dossier web/ios, meme code que le site) construite sur un Mac GitHub.
+#
+# - essai : demarrage et parcours complet dans des simulateurs iPhone et iPad ; captures
+#   d'ecran dans les artefacts de l'execution.
+# - ipa : FinanceApp-non-signee.ipa, a signer avec son propre identifiant Apple au moment de
+#   l'installer (voir web/README-IOS.md). Apple n'accepte aucune application non signee.
+name: Application iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['web/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  essai:
+    strategy:
+      fail-fast: false
+      matrix:
+        appareil: [iPhone, iPad]
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Site embarque dans l'application
+        run: npm ci && npm test && npm run ios:sync
+
+      - name: Demarrage du simulateur
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r --arg n "${{ matrix.appareil }}" \
+            '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($n))][0].udid')
+          xcrun simctl boot "$id"
+          echo "SIMULATEUR=$id" >> "$GITHUB_ENV"
+
+      - name: Compilation
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination "id=$SIMULATEUR" -derivedDataPath "$RUNNER_TEMP/dd" -quiet build
+
+      - name: Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Parcours dans l'application
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '240000'
+        run: |
+          xcrun simctl bootstatus "$SIMULATEUR"
+          xcrun simctl install "$SIMULATEUR" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          mkdir -p "$RUNNER_TEMP/captures" && cd "$RUNNER_TEMP/captures"
+          maestro --device "$SIMULATEUR" test --debug-output "$RUNNER_TEMP/captures/journal" \
+            "$GITHUB_WORKSPACE/web/ios/essai/parcours.yaml"
+
+      - name: Copie de secours chiffree
+        run: |
+          docs="$(xcrun simctl get_app_container "$SIMULATEUR" com.skywace.financeapp data)/Documents"
+          ls -l "$docs"
+          jq -e '.format == "financeapp-web-backup" and (.profile.payload.data | length > 0)' "$docs"/FinanceApp-sauvegarde-*.json
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: captures-${{ matrix.appareil }}
+          path: ${{ runner.temp }}/captures/
+          if-no-files-found: ignore
+
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Site embarque dans l'application
+        run: npm ci && npm run ios:sync
+
+      - name: Compilation pour iPhone et iPad
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qr FinanceApp-non-signee.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/ipa/FinanceApp-non-signee.ipa
+          archive: false
+          if-no-files-found: error

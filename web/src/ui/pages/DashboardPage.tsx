@@ -5,6 +5,7 @@ import { forecastFor, dashboard } from '../../domain/views';
 import { useData } from '../../store/session';
 import { BalanceChart } from '../components/BalanceChart';
 import { Empty, Money, useToday } from '../common';
+import { HERE } from '../../platform';
 import { useNav } from '../nav';
 import { BudgetCard } from './BudgetsPage';
 
@@ -18,7 +19,7 @@ export function DashboardPage() {
         <h2 style={{ marginTop: 0 }}>Bienvenue</h2>
         <p>Commencez par créer votre compte courant : son solde actuel suffit. Ajoutez ensuite vos opérations
           récurrentes (salaire, loyer, abonnements) pour connaître votre <strong>disponible réel</strong>.</p>
-        <p className="hint">Vos données restent dans ce navigateur, chiffrées avec votre mot de passe : aucune n'est
+        <p className="hint">Vos données restent {HERE}, chiffrées avec votre mot de passe : aucune n'est
           envoyée sur Internet.</p>
         <div className="row">
           <button className="btn primary" onClick={() => nav.go('accounts')}>Créer un compte</button>
@@ -74,7 +75,7 @@ export function DashboardPage() {
           <BalanceChart forecast={forecast} />
           <p className="hint">Point bas prévu : <Money cents={forecast.lowest.balance} /> le{' '}
             {formatLongDate(forecast.lowest.date)}
-            {forecast.firstNegative && <strong className="negative"> · ⚠ solde négatif prévu le{' '}
+            {forecast.firstNegative && <strong className="negative"> · ⚠{'\uFE0E'} solde négatif prévu le{' '}
               {formatLongDate(forecast.firstNegative.date)}</strong>}</p>
         </section>
         <section className="card section">

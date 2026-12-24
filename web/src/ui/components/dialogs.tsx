@@ -9,6 +9,7 @@ import {
   ACCOUNT_TYPES, FREQUENCY_LABELS, STATUS_LABELS, type Account, type AccountType, type Frequency, type PlannedItem,
   type RecurringRule, type Transaction, type TransactionStatus, type TransactionType,
 } from '../../domain/types';
+import { isAppleMobile } from '../../platform';
 import { mutate, useData } from '../../store/session';
 import {
   AccountSelect, CategorySelect, Dialog, ErrorText, TagInput, splitTags, useAction, useToday,
@@ -181,7 +182,7 @@ export function AccountDialog({ existing, savings = false, onClose }:
           {types.map((t) => <option key={t} value={t}>{ACCOUNT_TYPES[t].label}</option>)}
         </select>
         <label htmlFor="ac-balance">{savings && !existing ? 'Valeur actuelle (€)' : 'Solde initial (€)'}</label>
-        <input id="ac-balance" type="text" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} />
+        <input id="ac-balance" type="text" inputMode={isAppleMobile ? 'text' : 'decimal'} value={balance} onChange={(e) => setBalance(e.target.value)} />
         <label htmlFor="ac-opening">{savings && !existing ? 'Valeur au' : "Date d'ouverture"}</label>
         <input id="ac-opening" type="date" value={opening} onChange={(e) => setOpening(e.target.value)} />
         <label className="check full">

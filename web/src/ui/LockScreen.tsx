@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import * as session from '../store/session';
-import { importBackup, listProfiles, MIN_PASSWORD_LENGTH, type ProfileSummary, WrongSecretError } from '../store/vault';
+import { HERE, pickFile } from '../platform';
+import { importBackup, listProfiles, MIN_PASSWORD_LENGTH, type ProfileSummary, restoreFromMirrors, WrongSecretError }
+  from '../store/vault';
 import { ErrorText, useAction } from './common';
 
 type Mode = { kind: 'picker' } | { kind: 'unlock'; profile: ProfileSummary } | { kind: 'recover'; profile: ProfileSummary }
@@ -21,6 +23,7 @@ export function LockScreen({ onCreated }: { onCreated: (recoveryKey: string) => 
 
   const refresh = async () => {
     try {
+      await restoreFromMirrors();
       const list = await listProfiles();
       setProfiles(list);
       const preferredId = session.takePreferredProfile();
@@ -38,21 +41,12 @@ export function LockScreen({ onCreated }: { onCreated: (recoveryKey: string) => 
   }, []);
 
   const restore = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json,application/json';
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (file) {
-        void run(async () => {
-          const added = await importBackup(await file.text());
-          const list = await listProfiles();
-          setProfiles(list);
-          setMode({ kind: 'unlock', profile: added });
-        });
-      }
-    };
-    input.click();
+    pickFile('.json,application/json', (file) => void run(async () => {
+      const added = await importBackup(await file.text());
+      const list = await listProfiles();
+      setProfiles(list);
+      setMode({ kind: 'unlock', profile: added });
+    }));
   };
 
   if (profiles === null) {
@@ -82,7 +76,7 @@ export function LockScreen({ onCreated }: { onCreated: (recoveryKey: string) => 
         {mode.kind === 'create' && <Create first={profiles.length === 0} onCreated={onCreated}
           onBack={profiles.length > 0 ? () => setMode({ kind: 'picker' }) : undefined} onRestore={restore} />}
         <ErrorText text={error} />
-        <p className="hint" style={{ marginTop: 18 }}>🔒 Vos données restent dans ce navigateur, chiffrées avec votre mot de
+        <p className="hint" style={{ marginTop: 18 }}>🔒 Vos données restent {HERE}, chiffrées avec votre mot de
           passe. Rien n'est envoyé sur Internet.</p>
       </main>
     </div>
@@ -144,7 +138,7 @@ function Recover({ profile, onBack }: { profile: ProfileSummary; onBack: () => v
       <p>Saisissez la clé remise à la création du profil, puis choisissez un nouveau mot de passe.</p>
       <div className="stack">
         <input type="text" aria-label="Clé de récupération" placeholder="XXXX-XXXX-XXXX-…" value={key} autoFocus
-          onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} />
+          onChange={(e) => setKey(e.target.value)} autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
         <input type="password" aria-label="Nouveau mot de passe" placeholder="Nouveau mot de passe" value={password}
           autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} />
         <input type="password" aria-label="Confirmation" placeholder="Confirmation" value={again}
@@ -176,8 +170,8 @@ function Create({ first, onCreated, onBack, onRestore }:
       session.createAndOpen(name, password).then(onCreated).catch((err) => { setError(message(err)); setBusy(false); });
     }}>
       <h1>{first ? 'Bienvenue' : 'Nouvel utilisateur'}</h1>
-      <p>{first ? 'Créez votre profil. ' : ''}Choisissez un mot de passe maître : il chiffre vos données dans ce
-        navigateur. Il n'est stocké nulle part.</p>
+      <p>{first ? 'Créez votre profil. ' : ''}Choisissez un mot de passe maître : il chiffre vos données{' '}
+        {HERE}. Il n'est stocké nulle part.</p>
       <div className="stack">
         <input type="text" aria-label="Nom" placeholder="Nom (ex. Alice)" value={name} onChange={(e) => setName(e.target.value)}
           maxLength={40} />
