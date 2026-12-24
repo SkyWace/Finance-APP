@@ -19,8 +19,8 @@ final class ParcoursTests: XCTestCase {
         type("court", in: app.secureTextFields["Confirmation"])
         app.buttons["Créer le profil"].tap()
         wait(app.staticTexts.containing(contains("au moins 10")).firstMatch)
-        type(password, in: app.secureTextFields["Mot de passe maître"], clear: true)
-        type(password, in: app.secureTextFields["Confirmation"], clear: true)
+        type(password, in: app.secureTextFields["Mot de passe maître"])
+        type(password, in: app.secureTextFields["Confirmation"])
         app.buttons["Créer le profil"].tap()
         wait(app.staticTexts["Votre clé de récupération"])
         capture("02-cle")
@@ -120,11 +120,22 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(ok, "\(e)", line: line)
     }
 
-    private func type(_ value: String, in field: XCUIElement, clear: Bool = false, line: UInt = #line) {
+    /// Un simulateur encore froid perd parfois des lettres : la saisie est relue, et refaite deux fois au plus.
+    private func type(_ value: String, in field: XCUIElement, line: UInt = #line) {
         wait(field, line: line)
-        field.tap()
-        let back = clear ? String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12) : ""
-        field.typeText(back + value)
+        for attempt in 1...3 {
+            field.tap()
+            let present = field.value as? String ?? ""
+            let empty = present == field.placeholderValue
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: empty ? 0 : present.count) + value)
+            let entered = field.value as? String ?? ""
+            if field.elementType == .secureTextField ? entered.count == value.count : entered == value {
+                return
+            }
+            print("SAISIE INCOMPLETE, essai \(attempt) : \(field)")
+        }
+        capture("echec-saisie")
+        XCTFail("Saisie impossible : \(field)", line: line)
     }
 
     private func add(_ kind: String) {
