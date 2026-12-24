@@ -254,8 +254,10 @@ struct RecoveryKeyView: View {
         ScrollView {
             Card {
                 Text("Votre clé de récupération").font(.title2.bold())
-                Text("Si vous oubliez votre mot de passe, cette clé est **le seul moyen** de retrouver vos données. Notez-la sur papier "
-                    + "ou dans un gestionnaire de mots de passe. Elle ne sera plus jamais affichée.")
+                Text("""
+                    Si vous oubliez votre mot de passe, cette clé est **le seul moyen** de retrouver vos données. Notez-la sur papier \
+                    ou dans un gestionnaire de mots de passe. Elle ne sera plus jamais affichée.
+                    """)
                 RecoveryKeyText(key: key)
                 Toggle("J'ai noté ma clé en lieu sûr", isOn: $noted)
                 Button("Continuer", action: store.recoveryKeyNoted).buttonStyle(PrimaryButtonStyle()).disabled(!noted)

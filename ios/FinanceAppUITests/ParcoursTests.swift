@@ -120,11 +120,12 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(ok, "\(e)", line: line)
     }
 
-    /// Saisit puis relit : un panneau du systeme peut avaler la frappe sans erreur. Deux reprises au plus.
+    /// Saisit puis relit : le simulateur (ou un panneau du systeme) avale parfois une frappe sans erreur. Deux reprises au plus.
     private func type(_ value: String, in field: XCUIElement, line: UInt = #line) {
         wait(field, line: line)
         for attempt in 1...3 {
-            field.tap()
+            // Au bord droit : le curseur se place apres le texte deja saisi, que l'on efface ensuite.
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
             let present = field.value as? String ?? ""
             let empty = present == field.placeholderValue
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: empty ? 0 : present.count) + value)

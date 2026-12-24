@@ -75,6 +75,7 @@ struct Tile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(2)
+            Spacer(minLength: 0) // montants alignes meme si un titre voisin prend deux lignes
             MoneyText(cents: cents, signed: signed, tone: tone)
                 .font(.title2.weight(.semibold))
                 .minimumScaleFactor(0.6)

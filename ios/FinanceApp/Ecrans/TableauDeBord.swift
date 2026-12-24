@@ -27,8 +27,10 @@ struct DashboardView: View {
 
     private var welcome: some View {
         Card(title: "Bienvenue") {
-            Text("Commencez par créer votre compte courant : son solde actuel suffit. Ajoutez ensuite vos opérations récurrentes "
-                + "(salaire, loyer, abonnements) pour connaître votre **disponible réel**.")
+            Text("""
+                Commencez par créer votre compte courant : son solde actuel suffit. Ajoutez ensuite vos opérations récurrentes \
+                (salaire, loyer, abonnements) pour connaître votre **disponible réel**.
+                """)
             Button("Créer un compte") { editor = .account(nil) }.buttonStyle(PrimaryButtonStyle())
             Hint("Vous utilisez déjà FinanceApp sur ordinateur ou sur le web ? Paramètres → Importer une sauvegarde.")
         }
