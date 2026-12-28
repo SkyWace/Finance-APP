@@ -265,30 +265,41 @@ final class ParcoursTests: XCTestCase {
     /// DIAGNOSTIC
     func testFichiers() {
         for round in 1...4 {
-            for variant in ["NORMAL", "SANS_GARDE", "SANS_FEUILLE"] {
-                app.launchEnvironment = [variant: "1"]
-                app.launch()
-                app.buttons["Importer une sauvegarde…"].tap()
-                let backup = text("financeapp-sauvegarde")
-                let place = system("On My iPad", "On My iPhone")
-                let browse = app.buttons.matching(NSPredicate(format: "label == 'Browse'")).firstMatch
-                if !backup.waitForExistence(timeout: 6) {
-                    for _ in 0..<2 where !backup.exists && !(place.exists && place.isHittable) && browse.exists {
-                        browse.tap()
-                        _ = place.waitForExistence(timeout: 5)
-                    }
-                    if !backup.exists && place.exists { place.tap() }
-                }
-                guard backup.waitForExistence(timeout: 10) else { print("DIAG \(round) \(variant) fichier absent"); capture("absent"); continue }
-                var result = "ECHEC"
-                for attempt in 1...3 {
-                    backup.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
-                    if backup.waitForNonExistence(timeout: 6) { result = "ouvert au toucher \(attempt)"; break }
-                }
-                print("DIAG \(round) \(variant) \(result)")
-                app.terminate()
+            app.launch()
+            app.buttons["Importer une sauvegarde…"].tap()
+            essai("APP \(round)", app)
+            let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+            files.launch()
+            essai("FICHIERS \(round)", files)
+            files.terminate()
+        }
+    }
+
+    private func essai(_ name: String, _ a: XCUIApplication) {
+        let backup = a.cells.matching(contains("financeapp-sauvegarde")).firstMatch
+        let place = a.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["On My iPad", "On My iPhone"])).firstMatch
+        let browse = a.buttons.matching(NSPredicate(format: "label == 'Browse'")).firstMatch
+        if !backup.waitForExistence(timeout: 6) {
+            for _ in 0..<2 where !backup.exists && !(place.exists && place.isHittable) && browse.exists {
+                browse.tap()
+                _ = place.waitForExistence(timeout: 5)
+            }
+            if !backup.exists && place.exists { place.tap() }
+        }
+        guard backup.waitForExistence(timeout: 10) else { print("DIAG \(name) fichier absent"); capture("absent \(name)"); return }
+        sleep(3)
+        let icon = backup.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let gestures: [(String, () -> Void)] = [("toucher", { icon.tap() }), ("appui 0,2 s", { icon.press(forDuration: 0.2) }),
+                                                ("element", { backup.tap() })]
+        for (label, gesture) in gestures {
+            gesture()
+            if backup.waitForNonExistence(timeout: 6) {
+                print("DIAG \(name) ouvert : \(label)")
+                capture("ouvert \(name)")
+                return
             }
         }
+        print("DIAG \(name) ECHEC")
     }
 
     // MARK: outils

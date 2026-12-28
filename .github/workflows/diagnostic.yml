@@ -13,11 +13,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        appareil: [iPhone, iPad]
+        appareil: [iPhone]
+        version: [HEAD, 62dd9e1]
     runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: git checkout ${{ matrix.version }} -- FinanceApp FinanceCore
       - run: |
           id=$(xcrun simctl list devices available -j | jq -r --arg n "${{ matrix.appareil }}" \
             '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($n))][0].udid')
