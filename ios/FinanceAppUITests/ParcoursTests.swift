@@ -98,8 +98,8 @@ final class ParcoursTests: XCTestCase {
         add("Dépense")
         wait(app.navigationBars["Nouvelle opération"])
         XCTAssertTrue(app.buttons["Déverrouiller"].waitForExistence(timeout: 90))
-        XCTAssertFalse(app.navigationBars["Nouvelle opération"].exists)
-        XCTAssertFalse(text("304,50").exists)
+        XCTAssertFalse(text("304,50").exists) // les montants disparaissent aussitot…
+        wait(app.navigationBars["Nouvelle opération"], gone: true) // …la feuille, videe, a la fin de son animation
         capture("12-verrouillee")
     }
 
@@ -140,7 +140,7 @@ final class ParcoursTests: XCTestCase {
         // Theme sombre, ecran tourne
         open("Paramètres")
         app.buttons.containing(contains("Thème")).firstMatch.tap()
-        app.buttons["Sombre"].firstMatch.tap()
+        app.buttons.matching(contains("Sombre")).firstMatch.tap()
         capture("20-sombre-parametres")
         open("Tableau de bord")
         capture("21-sombre")
