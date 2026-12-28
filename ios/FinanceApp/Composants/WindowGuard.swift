@@ -28,9 +28,6 @@ struct WindowGuard: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            #if DEBUG
-            if ProcessInfo.processInfo.environment["SANS_GARDE"] != nil { return } // DIAGNOSTIC
-            #endif
             window?.addGestureRecognizer(TouchObserver(onTouch))
         }
 

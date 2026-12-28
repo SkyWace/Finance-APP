@@ -55,7 +55,9 @@ struct LockView: View {
         .background(Palette.background)
         .onAppear(perform: reset)
         .errorAlert($error)
-        .modifier(SheetDiagnostic(shown: $fromGitHub) { mode = .unlock(try store.add($0)) })
+        .sheet(isPresented: $fromGitHub) {
+            GitHubSheet { mode = .unlock(try store.add($0)) }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .plainText]) { result in
             do {
                 mode = .unlock(try store.importBackup(result.get()))
@@ -271,19 +273,5 @@ struct RecoveryKeyView: View {
         }
         .defaultScrollAnchor(.center)
         .background(Palette.background)
-    }
-}
-
-/// DIAGNOSTIC
-private struct SheetDiagnostic: ViewModifier {
-    @Binding var shown: Bool
-    let choose: (ProfileRecord) throws -> Void
-
-    func body(content: Content) -> some View {
-        if ProcessInfo.processInfo.environment["SANS_FEUILLE"] != nil {
-            content
-        } else {
-            content.sheet(isPresented: $shown) { GitHubSheet(choose: choose) }
-        }
     }
 }
