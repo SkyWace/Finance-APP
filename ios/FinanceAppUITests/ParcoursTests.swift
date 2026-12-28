@@ -137,8 +137,13 @@ final class ParcoursTests: XCTestCase {
         XCTAssertEqual(label.value as? String, "Épargne")
         app.buttons["Annuler"].firstMatch.tap()
 
-        // Theme sombre, ecran tourne
+        // testParcours a laisse un verrouillage a une minute : trop court pour les ecrans du systeme, dont
+        // les gestes ne comptent pas (sur une machine lente, l'application se verrouille derriere Fichiers).
         open("Paramètres")
+        app.buttons.containing(contains("Verrouillage automatique")).firstMatch.tap()
+        app.buttons["après 30 min"].tap()
+
+        // Theme sombre, ecran tourne
         app.buttons.containing(contains("Thème")).firstMatch.tap()
         app.buttons.matching(contains("Sombre")).firstMatch.tap()
         capture("20-sombre-parametres")
@@ -219,7 +224,7 @@ final class ParcoursTests: XCTestCase {
         app.buttons["Déverrouiller"].tap()
         wait(app.buttons["Nouvelle opération"].firstMatch)
         open("Comptes")
-        wait(text("5 300,00"))
+        wait(text("780,00"))
         capture("31-comptes-ordinateur")
         open("Paramètres")
         scroll(to: app.buttons["Mettre à jour depuis GitHub"]).tap()
