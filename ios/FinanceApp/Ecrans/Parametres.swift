@@ -275,7 +275,7 @@ private struct CSVImportSheet: View {
             .navigationTitle("Importer un relevé")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CancelButton() }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Importer (\(fresh.count))") { save(fresh) }.disabled(fresh.isEmpty)
                 }

@@ -103,7 +103,102 @@ final class ParcoursTests: XCTestCase {
         capture("12-verrouillee")
     }
 
+    /// Ce que le premier parcours ne couvre pas : sauvegarde relue depuis Fichiers, theme sombre,
+    /// ecran tourne, frappe a vitesse humaine. Part de l'etat laisse par testParcours, ou d'un profil neuf.
+    func testSauvegarde() {
+        app.launch()
+        if app.staticTexts["Bienvenue"].waitForExistence(timeout: 10) {
+            type("Essai", in: app.textFields["Votre nom"])
+            type(password, in: app.secureTextFields["Mot de passe maître"])
+            type(password, in: app.secureTextFields["Confirmation"])
+            app.buttons["Créer le profil"].tap()
+            wait(app.staticTexts["Votre clé de récupération"])
+            app.switches["J'ai noté ma clé en lieu sûr"].switches.firstMatch.tap()
+            app.buttons["Continuer"].tap()
+            wait(app.buttons["Créer un compte"])
+            app.buttons["Créer un compte"].tap()
+            type("Compte courant", in: app.textFields["Nom"])
+            type("304,50", in: app.textFields["Solde actuel"])
+            app.buttons["Enregistrer"].tap()
+        } else {
+            type(password, in: app.secureTextFields["Mot de passe maître"])
+            app.buttons["Déverrouiller"].tap()
+        }
+        wait(text("304,50"))
+
+        // Une lettre a la fois : a cette vitesse, aucune ne doit se perdre
+        add("Virement")
+        let label = app.textFields["Libellé"]
+        wait(label)
+        label.tap()
+        for letter in "Épargne" {
+            app.typeText(String(letter))
+        }
+        XCTAssertEqual(label.value as? String, "Épargne")
+        app.buttons["Annuler"].firstMatch.tap()
+
+        // Theme sombre, ecran tourne
+        open("Paramètres")
+        app.buttons.containing(contains("Thème")).firstMatch.tap()
+        app.buttons["Sombre"].firstMatch.tap()
+        capture("20-sombre-parametres")
+        open("Tableau de bord")
+        capture("21-sombre")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        wait(text("304,50"))
+        capture("22-paysage")
+        add("Dépense")
+        wait(app.textFields["Montant"])
+        capture("23-paysage-depense")
+        app.buttons["Annuler"].firstMatch.tap()
+        XCUIDevice.shared.orientation = .portrait
+
+        // Sauvegarde dans Fichiers (ecrans du systeme : anglais ou francais selon le simulateur)
+        open("Paramètres")
+        scroll(to: app.buttons["Enregistrer une sauvegarde chiffrée…"]).tap()
+        let files = system("Save to Files", "Enregistrer dans Fichiers")
+        wait(files)
+        capture("24-partage")
+        files.tap()
+        let save = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "Enregistrer"])).firstMatch
+        wait(save)
+        capture("25-fichiers")
+        save.tap()
+        wait(save, gone: true)
+
+        // Profil supprime, puis repris depuis la sauvegarde
+        scroll(to: app.buttons["Supprimer ce profil…"]).tap()
+        type(password, in: app.secureTextFields["Mot de passe maître"])
+        app.buttons["Supprimer définitivement"].tap()
+        wait(app.staticTexts["Bienvenue"])
+        app.buttons["Importer une sauvegarde…"].tap()
+        let backup = app.cells.containing(contains("financeapp-sauvegarde")).firstMatch
+        if !backup.waitForExistence(timeout: 20) {
+            capture("26-choix-fichier")
+            print(app.debugDescription)
+        }
+        wait(backup)
+        backup.tap()
+        wait(app.staticTexts["Bonjour Essai"])
+        type(password, in: app.secureTextFields["Mot de passe maître"])
+        app.buttons["Déverrouiller"].tap()
+        wait(text("304,50"))
+        capture("27-reprise")
+    }
+
     // MARK: outils
+
+    /// Element d'un ecran du systeme, connu par son libelle anglais ou francais.
+    private func system(_ labels: String...) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+    }
+
+    private func scroll(to e: XCUIElement) -> XCUIElement {
+        for _ in 0..<6 where !(e.exists && e.isHittable) {
+            app.swipeUp()
+        }
+        return e
+    }
 
     private func contains(_ s: String) -> NSPredicate { NSPredicate(format: "label CONTAINS %@", s) }
 

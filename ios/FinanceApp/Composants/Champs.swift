@@ -22,10 +22,7 @@ struct EditorForm<Fields: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    // Une croix : « Annuler » en toutes lettres coupait le titre sur iPhone.
-                    Button { dismiss() } label: { Label("Annuler", systemImage: "xmark").labelStyle(.iconOnly) }
-                }
+                ToolbarItem(placement: .cancellationAction) { CancelButton() }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action) {
                         do {
@@ -40,6 +37,15 @@ struct EditorForm<Fields: View>: View {
             .errorAlert($error)
         }
         .interactiveDismissDisabled() // pas de saisie perdue sur un glissement
+    }
+}
+
+/// Une croix : « Annuler » en toutes lettres coupait le titre des feuilles sur iPhone.
+struct CancelButton: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Button { dismiss() } label: { Label("Annuler", systemImage: "xmark").labelStyle(.iconOnly) }
     }
 }
 
