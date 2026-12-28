@@ -262,6 +262,35 @@ final class ParcoursTests: XCTestCase {
         XCTAssertFalse(text("Saisie iPhone").exists)
     }
 
+    /// DIAGNOSTIC
+    func testFichiers() {
+        for round in 1...4 {
+            for variant in ["NORMAL", "SANS_GARDE", "SANS_FEUILLE"] {
+                app.launchEnvironment = [variant: "1"]
+                app.launch()
+                app.buttons["Importer une sauvegarde…"].tap()
+                let backup = text("financeapp-sauvegarde")
+                let place = system("On My iPad", "On My iPhone")
+                let browse = app.buttons.matching(NSPredicate(format: "label == 'Browse'")).firstMatch
+                if !backup.waitForExistence(timeout: 6) {
+                    for _ in 0..<2 where !backup.exists && !(place.exists && place.isHittable) && browse.exists {
+                        browse.tap()
+                        _ = place.waitForExistence(timeout: 5)
+                    }
+                    if !backup.exists && place.exists { place.tap() }
+                }
+                guard backup.waitForExistence(timeout: 10) else { print("DIAG \(round) \(variant) fichier absent"); capture("absent"); continue }
+                var result = "ECHEC"
+                for attempt in 1...3 {
+                    backup.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+                    if backup.waitForNonExistence(timeout: 6) { result = "ouvert au toucher \(attempt)"; break }
+                }
+                print("DIAG \(round) \(variant) \(result)")
+                app.terminate()
+            }
+        }
+    }
+
     // MARK: outils
 
     /// Element d'un ecran du systeme, connu par son libelle anglais ou francais.
