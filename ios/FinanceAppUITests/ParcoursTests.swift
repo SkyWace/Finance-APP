@@ -172,10 +172,19 @@ final class ParcoursTests: XCTestCase {
         app.buttons["Supprimer définitivement"].tap()
         wait(app.staticTexts["Bienvenue"])
         app.buttons["Importer une sauvegarde…"].tap()
-        let backup = app.cells.containing(contains("financeapp-sauvegarde")).firstMatch
-        if !backup.waitForExistence(timeout: 20) {
+        let backup = text("financeapp-sauvegarde")
+        if !backup.waitForExistence(timeout: 10) { // le selecteur s'ouvre sur « Recents », vide ici
+            let place = system("On My iPad", "On My iPhone", "Sur mon iPad", "Sur mon iPhone")
+            let browse = app.buttons.matching(NSPredicate(format: "label IN %@", ["Browse", "Parcourir"])).firstMatch
+            for _ in 0..<2 where !backup.exists && !(place.exists && place.isHittable) && browse.exists {
+                browse.tap() // iPhone : onglet, puis retour a la liste des emplacements
+                _ = place.waitForExistence(timeout: 5)
+            }
             capture("26-choix-fichier")
-            print(app.debugDescription)
+            if !backup.exists {
+                wait(place)
+                place.tap()
+            }
         }
         wait(backup)
         backup.tap()
