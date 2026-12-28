@@ -187,7 +187,12 @@ final class ParcoursTests: XCTestCase {
             }
         }
         wait(backup)
-        backup.tap()
+        for attempt in 1...3 where backup.exists {
+            backup.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap() // l'icone, pas le nom
+            if !backup.waitForNonExistence(timeout: 8) {
+                print("FICHIER NON OUVERT, essai \(attempt)")
+            }
+        }
         wait(app.staticTexts["Bonjour Essai"])
         type(password, in: app.secureTextFields["Mot de passe maître"])
         app.buttons["Déverrouiller"].tap()
