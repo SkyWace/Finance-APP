@@ -55,10 +55,32 @@ public final class WebBackupWriter {
     }
 
     /**
+     * Profil reutilisable : meme identifiant, meme cle de donnees et meme mot de passe d'un
+     * fichier a l'autre, pour que l'application iPhone reconnaisse la version suivante de ses
+     * donnees sans redemander de mot de passe.
+     *
+     * @param json        a conserver uniquement dans la base chiffree : contient la cle des donnees
+     * @param recoveryKey a remettre a l'utilisateur (une seule fois)
+     */
+    public record Profile(String json, String recoveryKey) {
+        /** Ne revele jamais la cle. */
+        @Override
+        public String toString() {
+            return "Profile[masqué]";
+        }
+    }
+
+    /**
      * @param profileName nom du profil cree dans le navigateur (40 caracteres au plus)
      * @param dataJson    donnees au format web (voir WebExportService)
      */
     public Result write(String profileName, String dataJson, char[] password) throws GeneralSecurityException {
+        Profile profile = createProfile(profileName, password);
+        return new Result(seal(profile.json(), dataJson), profile.recoveryKey());
+    }
+
+    /** Nouveau profil (identifiant, cle des donnees, enveloppes), sans donnees. */
+    public Profile createProfile(String profileName, char[] password) throws GeneralSecurityException {
         if (password == null || password.length < MIN_PASSWORD_LENGTH) {
             throw new IllegalArgumentException("Le mot de passe doit contenir au moins " + MIN_PASSWORD_LENGTH
                     + " caractères.");
@@ -67,23 +89,46 @@ public final class WebBackupWriter {
         if (name.length() > 40) {
             name = name.substring(0, 40);
         }
-        String id = UUID.randomUUID().toString();
         byte[] dek = bytes(32);
+        char[] recovery = null;
         try {
             String recoveryKey = newRecoveryKey();
+            recovery = recoveryKey.toCharArray();
+            Map<String, Object> profile = new LinkedHashMap<>();
+            profile.put("id", UUID.randomUUID().toString());
+            profile.put("name", name);
+            profile.put("createdAt", Instant.now().toString());
+            profile.put("password", wrap(dek, password, passwordIterations));
+            profile.put("recovery", wrap(dek, recovery, RECOVERY_ITERATIONS));
+            profile.put("dek", b64(dek));
+            return new Profile(Json.write(profile), recoveryKey);
+        } finally {
+            Arrays.fill(dek, (byte) 0);
+            if (recovery != null) {
+                Arrays.fill(recovery, '\0');
+            }
+        }
+    }
+
+    /** Identifiant d'un profil cree par {@link #createProfile}. */
+    public static String profileId(String profileJson) {
+        return (String) ((Map<?, ?>) Json.parse(profileJson)).get("id");
+    }
+
+    /** Fichier de sauvegarde de ce profil avec ces donnees (la cle des donnees n'y figure jamais en clair). */
+    public String seal(String profileJson, String dataJson) throws GeneralSecurityException {
+        Map<?, ?> stored = (Map<?, ?>) Json.parse(profileJson);
+        String id = (String) stored.get("id");
+        byte[] dek = b64((String) stored.get("dek"));
+        try {
             String now = Instant.now().toString();
             Map<String, Object> profile = new LinkedHashMap<>();
             profile.put("id", id);
-            profile.put("name", name);
-            profile.put("createdAt", now);
+            profile.put("name", stored.get("name"));
+            profile.put("createdAt", stored.get("createdAt"));
             profile.put("updatedAt", now);
-            profile.put("password", wrap(dek, password, passwordIterations));
-            char[] recovery = recoveryKey.toCharArray();
-            try {
-                profile.put("recovery", wrap(dek, recovery, RECOVERY_ITERATIONS));
-            } finally {
-                Arrays.fill(recovery, '\0');
-            }
+            profile.put("password", stored.get("password"));
+            profile.put("recovery", stored.get("recovery"));
             profile.put("payload", seal(dek, id.getBytes(StandardCharsets.UTF_8),
                     dataJson.getBytes(StandardCharsets.UTF_8)));
             Map<String, Object> backup = new LinkedHashMap<>();
@@ -91,7 +136,7 @@ public final class WebBackupWriter {
             backup.put("version", 1);
             backup.put("exportedAt", now);
             backup.put("profile", profile);
-            return new Result(Json.write(backup), recoveryKey);
+            return Json.write(backup);
         } finally {
             Arrays.fill(dek, (byte) 0);
         }

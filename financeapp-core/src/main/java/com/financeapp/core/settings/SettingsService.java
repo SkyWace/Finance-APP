@@ -27,6 +27,7 @@ public final class SettingsService {
     static final String REMOTE_REPOSITORY = "backup.github.repository";
     static final String REMOTE_FOLDER = "backup.github.folder";
     static final String REMOTE_TOKEN = "backup.github.token";
+    static final String REMOTE_PHONE = "backup.github.phone";
 
     public static final int MIN_BACKUPS_KEPT = 2;
 
@@ -237,6 +238,19 @@ public final class SettingsService {
     public String remoteBackupFolder() {
         return repository.get(REMOTE_FOLDER).filter(f -> !f.isBlank())
                 .orElse(com.financeapp.core.backup.RemoteBackupConfig.DEFAULT_FOLDER);
+    }
+
+    /**
+     * Profil chiffre destine a l'iPhone / iPad (identifiant et cle de ses donnees), si
+     * l'utilisateur a active cette copie. Conserve uniquement dans cette base chiffree.
+     */
+    public java.util.Optional<String> phoneProfile() {
+        return repository.get(REMOTE_PHONE).filter(v -> !v.isBlank());
+    }
+
+    /** @param profile null pour arreter la copie */
+    public void setPhoneProfile(String profile) {
+        repository.put(REMOTE_PHONE, profile == null ? "" : profile);
     }
 
     private boolean bool(String key, boolean defaultValue) {

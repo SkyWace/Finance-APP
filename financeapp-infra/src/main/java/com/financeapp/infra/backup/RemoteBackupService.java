@@ -4,6 +4,7 @@ import com.financeapp.core.backup.RemoteBackupConfig;
 import com.financeapp.core.port.RemoteBackupStore;
 import com.financeapp.core.port.RemoteBackupStore.RemoteFile;
 import com.financeapp.core.settings.SettingsService;
+import com.financeapp.infra.security.WebBackupWriter;
 import com.financeapp.infra.storage.AppDirectories;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -36,6 +39,8 @@ import java.util.stream.Collectors;
  *       fichier {@code .key}, cle enveloppee par le mot de passe maitre) : rien n'est lisible
  *       sans le mot de passe.</li>
  *   <li>Le depot doit etre prive : un depot public est refuse.</li>
+ *   <li>Copie pour iPhone / iPad (facultative) : fichier au format de la version web, chiffre
+ *       avec un mot de passe choisi pour elle ; seule la derniere version est gardee.</li>
  *   <li>Rotation : les {@value #KEEP} sauvegardes les plus recentes sont conservees dans le
  *       dossier ; une sauvegarde n'est jamais ecrasee (nom horodate + nom de l'ordinateur).</li>
  *   <li>Restaurer passe par la restauration habituelle (copie de securite des donnees
@@ -72,12 +77,23 @@ public final class RemoteBackupService {
     private final AppDirectories directories;
     private final Clock clock;
     private final String computer;
+    private final Supplier<String> phoneData;
+
+    /** Sans copie pour iPhone. */
+    public RemoteBackupService(BackupService backups, RemoteBackupStore store, SettingsService settings,
+                               AppDirectories directories, Clock clock, String computerName) {
+        this(backups, store, settings, directories, clock, computerName, () -> {
+            throw new IllegalStateException("Copie pour iPhone indisponible");
+        });
+    }
 
     /**
      * @param computerName nom de cet ordinateur (affiche sur les autres ordinateurs ; nettoye)
+     * @param phoneData    donnees actuelles au format de la version web et de l'application iPhone
      */
     public RemoteBackupService(BackupService backups, RemoteBackupStore store, SettingsService settings,
-                               AppDirectories directories, Clock clock, String computerName) {
+                               AppDirectories directories, Clock clock, String computerName, Supplier<String> phoneData) {
+        this.phoneData = phoneData;
         this.backups = backups;
         this.store = store;
         this.settings = settings;
@@ -132,6 +148,54 @@ public final class RemoteBackupService {
         log.info("Sauvegarde sur GitHub desactivee");
     }
 
+    // ------------------------------------------------------------------ copie pour iPhone / iPad
+
+    public boolean phoneCopyEnabled() {
+        return settings.phoneProfile().isPresent();
+    }
+
+    /**
+     * Joint desormais a chaque envoi un fichier lisible par l'application iPhone / iPad,
+     * chiffre avec ce mot de passe. Remplace la copie precedente s'il y en avait une.
+     *
+     * @return cle de recuperation, a montrer une seule fois
+     */
+    public String enablePhoneCopy(String profileName, char[] password) throws IOException {
+        try {
+            WebBackupWriter.Profile profile = new WebBackupWriter().createProfile(profileName, password);
+            removePhoneFile();
+            settings.setPhoneProfile(profile.json());
+            log.info("Copie pour iPhone activee");
+            return profile.recoveryKey();
+        } catch (GeneralSecurityException e) {
+            throw new IOException("Chiffrement impossible", e);
+        }
+    }
+
+    /** Retire le fichier du depot et arrete la copie. L'application iPhone garde ses donnees. */
+    public void disablePhoneCopy() throws IOException {
+        removePhoneFile();
+        settings.setPhoneProfile(null);
+        log.info("Copie pour iPhone desactivee");
+    }
+
+    private void removePhoneFile() throws IOException {
+        Optional<String> profile = settings.phoneProfile();
+        Optional<RemoteBackupConfig> config = settings.remoteBackup();
+        if (profile.isEmpty() || config.isEmpty()) {
+            return;
+        }
+        String name = phoneFile(profile.get());
+        if (store.list(config.get()).stream().anyMatch(f -> f.name().equals(name))) {
+            store.commit(config.get(), Map.of(), List.of(name), "Copie pour iPhone retirée (" + computer + ")");
+        }
+    }
+
+    /** Un fichier par profil, toujours le meme : l'application iPhone y lit la derniere version. */
+    private static String phoneFile(String profile) {
+        return "financeapp-iphone-" + WebBackupWriter.profileId(profile) + ".json";
+    }
+
     // ------------------------------------------------------------------ envoi
 
     /** Cree une sauvegarde (comme a la fermeture) puis l'envoie. */
@@ -167,6 +231,19 @@ public final class RemoteBackupService {
             add.put(name, Files.readAllBytes(localBackup));
             add.put(name + BackupService.KEY_SUFFIX, Files.readAllBytes(key));
 
+            // Copie pour iPhone : son echec n'empeche jamais l'envoi de la sauvegarde complete
+            String phoneError = "";
+            Optional<String> phone = settings.phoneProfile();
+            if (phone.isPresent()) {
+                try {
+                    add.put(phoneFile(phone.get()), new WebBackupWriter().seal(phone.get(), phoneData.get())
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (GeneralSecurityException | RuntimeException e) {
+                    log.warn("Copie pour iPhone impossible ({})", e.getClass().getSimpleName());
+                    phoneError = "la sauvegarde est envoyée, mais pas la copie pour iPhone. Désactivez-la puis réactivez-la.";
+                }
+            }
+
             // Rotation : on garde les KEEP plus recentes, nouvelle comprise
             List<RemoteBackup> all = new ArrayList<>(backupsIn(existing));
             List<String> delete = new ArrayList<>();
@@ -182,7 +259,7 @@ public final class RemoteBackupService {
                 }
             }
             store.commit(config, add, delete, "Sauvegarde FinanceApp (" + computer + ")");
-            saveState(name, clock.instant(), "");
+            saveState(name, clock.instant(), phoneError);
             log.info("Sauvegarde envoyee sur GitHub ({} ancienne(s) retiree(s))", delete.size() / 2);
             RemoteBackup sent = parse(name, add.get(name).length);
             return sent;

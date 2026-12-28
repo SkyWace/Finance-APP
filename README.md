@@ -125,6 +125,10 @@ lisible sans le mot de passe maître ; aucun identifiant bancaire n'est envoyé.
    depuis GitHub…*. On déverrouille ensuite avec le mot de passe de l'ordinateur
    d'origine. Les données remplacées sont d'abord copiées (copie de sécurité).
 
+**iPhone et iPad** : ces sauvegardes ne s'ouvrent que sur un ordinateur. *Activer pour iPhone /
+iPad…* joint à chaque envoi une copie au format de l'application mobile, chiffrée avec un mot de
+passe choisi pour elle ; seule la dernière version est gardée. Voir [ios/README.md](ios/README.md).
+
 Ce n'est pas une synchronisation : la dernière sauvegarde restaurée remplace les
 données. Fermez l'application sur un ordinateur (envoi) avant de l'ouvrir sur l'autre.
 

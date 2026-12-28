@@ -7,6 +7,7 @@ import com.financeapp.core.money.Money;
 import com.financeapp.core.port.RemoteBackupStore;
 import com.financeapp.infra.db.SqliteTestDb;
 import com.financeapp.infra.security.VaultService;
+import com.financeapp.infra.security.WebBackupReader;
 import com.financeapp.infra.storage.AppDirectories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -188,5 +189,60 @@ class RemoteBackupServiceTest {
         pc.remote().disable();
         assertTrue(pc.remote().config().isEmpty());
         assertEquals("SkyWace/finance-sauvegardes", pc.db().settings.remoteBackupRepository(), "depot garde pour reactiver");
+    }
+
+    @Test
+    void sendsACopyForThePhone() throws Exception {
+        FakeRepository repo = new FakeRepository();
+        Computer pc = computer("PC", "mot de passe solide", repo);
+        String[] data = {"{\"version\":1,\"note\":\"Livret A\"}"};
+        RemoteBackupService remote = new RemoteBackupService(pc.backups(), repo, pc.db().settings, pc.db().dirs, clock,
+                "PC", () -> data[0]);
+        remote.enable(CONFIG);
+        remote.uploadNow();
+        assertTrue(phoneFiles(repo).isEmpty(), "facultative");
+
+        char[] password = "mot de passe iPhone".toCharArray();
+        assertThrows(IllegalArgumentException.class, () -> remote.enablePhoneCopy("Perso", "court".toCharArray()));
+        assertFalse(remote.phoneCopyEnabled());
+        assertEquals(39, remote.enablePhoneCopy("Perso", password).length());
+        remote.uploadNow();
+        String file = phoneFiles(repo).get(0);
+        String first = new String(repo.files.get(file), java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(first.contains("Livret A"), "rien en clair");
+        assertFalse(first.contains("\"dek\""), "la cle des donnees reste dans la base");
+        assertEquals("Perso", WebBackupReader.profileName(first));
+        assertEquals(data[0], WebBackupReader.read(first, password).dataJson());
+
+        // Envoi suivant : meme fichier, meme mot de passe, donnees a jour ; compte pour une seule sauvegarde
+        data[0] = "{\"version\":1,\"note\":\"PEA\"}";
+        remote.uploadNow();
+        assertEquals(List.of(file), phoneFiles(repo));
+        String second = new String(repo.files.get(file), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(data[0], WebBackupReader.read(second, password).dataJson());
+        assertEquals(3, remote.list().size());
+
+        // Copie impossible : la sauvegarde complete part quand meme, l'erreur est montree
+        RemoteBackupService broken = new RemoteBackupService(pc.backups(), repo, pc.db().settings, pc.db().dirs, clock,
+                "PC", () -> {
+                    throw new IllegalStateException("détail interne");
+                });
+        broken.uploadNow();
+        assertEquals(4, remote.list().size());
+        assertTrue(broken.status().lastError().orElseThrow().contains("iPhone"));
+
+        // Nouveau mot de passe : nouveau profil, l'ancien fichier est retire
+        remote.enablePhoneCopy("Perso", "un autre mot de passe".toCharArray());
+        remote.uploadNow();
+        assertEquals(1, phoneFiles(repo).size());
+        assertNotEquals(file, phoneFiles(repo).get(0));
+        remote.disablePhoneCopy();
+        assertTrue(phoneFiles(repo).isEmpty());
+        remote.uploadNow();
+        assertTrue(phoneFiles(repo).isEmpty());
+    }
+
+    private static List<String> phoneFiles(FakeRepository repo) {
+        return repo.files.keySet().stream().filter(n -> n.startsWith("financeapp-iphone-")).toList();
     }
 }

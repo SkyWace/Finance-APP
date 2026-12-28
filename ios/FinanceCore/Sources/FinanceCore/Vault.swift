@@ -102,6 +102,18 @@ public struct ProfileRecord: Codable, Sendable {
         updatedAt = Self.timestamp()
     }
 
+    /// Remplace les donnees par celles d'une version plus recente du meme profil (deposee par
+    /// l'ordinateur). Mot de passe, nom et reglages de cet appareil sont gardes.
+    public mutating func replaceData(with newer: ProfileRecord, key: SymmetricKey) throws -> FinanceData {
+        guard newer.id == id, var data = try? newer.open(with: key) else {
+            throw BusinessError("Cette copie n'appartient pas au profil ouvert")
+        }
+        data.settings = try open(with: key).settings
+        try update(data, with: key)
+        updatedAt = newer.updatedAt // identique a celle de l'ordinateur tant que rien n'est modifie ici
+        return data
+    }
+
     // MARK: sauvegardes
 
     fileprivate struct Backup: Codable {
@@ -143,6 +155,9 @@ public struct ProfileRecord: Codable, Sendable {
 
     /// Jour de la derniere modification, pour comparer une sauvegarde au profil present.
     public var updatedDay: Day? { Day(String(updatedAt.prefix(10))) }
+
+    /// Date et heure de la derniere modification (fractions de seconde ignorees : leur precision varie).
+    public var updatedDate: Date? { ISO8601DateFormatter().date(from: String(updatedAt.prefix(19)) + "Z") }
 
     // MARK: cryptographie (celle du systeme, aucun algorithme maison)
 

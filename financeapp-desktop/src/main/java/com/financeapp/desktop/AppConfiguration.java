@@ -377,9 +377,9 @@ public class AppConfiguration {
     @Bean
     com.financeapp.infra.backup.RemoteBackupService remoteBackupService(BackupService backups,
             com.financeapp.core.port.RemoteBackupStore store, SettingsService settings, AppDirectories directories,
-            Clock clock) {
+            Clock clock, com.financeapp.core.service.WebExportService webExport) {
         return new com.financeapp.infra.backup.RemoteBackupService(backups, store, settings, directories, clock,
-                computerName());
+                computerName(), () -> webExport.export().json());
     }
 
     /** Nom de cet ordinateur, affiche sur les autres (sans resolution reseau). */

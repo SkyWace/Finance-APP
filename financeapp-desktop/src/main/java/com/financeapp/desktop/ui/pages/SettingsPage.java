@@ -451,7 +451,106 @@ public final class SettingsPage extends Page {
                 refresh();
             }
         });
-        return Widgets.section("Sauvegarde sur GitHub", intro, state, last, error, Widgets.row(now, restore, disable), result);
+        return Widgets.section("Sauvegarde sur GitHub", intro, state, last, error, Widgets.row(now, restore, disable),
+                phoneCopyBox(result), result);
+    }
+
+    /** Resultat de l'activation de la copie pour iPhone : cle de recuperation, ou erreur. */
+    private record PhoneOutcome(String recoveryKey, String error) {
+    }
+
+    /** Copie lisible par l'application iPhone / iPad, jointe a chaque envoi. */
+    private VBox phoneCopyBox(Label result) {
+        var remote = ctx.services().remoteBackups();
+        boolean enabled = remote.phoneCopyEnabled();
+        Label title = Widgets.label(enabled ? "iPhone et iPad : copie jointe à chaque envoi" : "iPhone et iPad", "op-label");
+        Label how = Widgets.label(enabled
+                ? "Dans l'application iPhone : « Récupérer depuis GitHub… » la première fois, puis Paramètres → « Mettre à "
+                        + "jour depuis GitHub »."
+                : "Joint à chaque envoi une copie chiffrée que l'application iPhone / iPad peut télécharger, avec un mot de "
+                        + "passe que vous choisissez pour elle.", "muted");
+        how.setWrapText(true);
+        Button define = new Button(enabled ? "Redéfinir le mot de passe iPhone…" : "Activer pour iPhone / iPad…");
+        define.getStyleClass().add(enabled ? "ghost" : "secondary");
+        define.setOnAction(e -> new com.financeapp.desktop.ui.dialogs.PhoneCopyDialog(ctx, enabled).showAndWait()
+                .ifPresent(password -> {
+                    define.setDisable(true);
+                    result.setText("Envoi en cours…");
+                    String profile = ctx.security().profileName();
+                    UiAsync.load(() -> {
+                        String key = null;
+                        try {
+                            key = remote.enablePhoneCopy(profile, password);
+                            remote.uploadNow();
+                            return new PhoneOutcome(key, remote.status().lastError().orElse(null));
+                        } catch (java.io.IOException | RuntimeException ex) {
+                            return new PhoneOutcome(key, ex.getMessage());
+                        } finally {
+                            java.util.Arrays.fill(password, '\0');
+                        }
+                    }, outcome -> {
+                        if (outcome.recoveryKey() != null) {
+                            showRecoveryKey("Copie pour iPhone", (outcome.error() == null ? "Copie envoyée."
+                                    : "Copie activée, mais l'envoi a échoué : " + outcome.error() + "\nRéessayez avec "
+                                            + "« Envoyer maintenant ».")
+                                    + "\nSur l'iPhone : « Récupérer depuis GitHub… », puis le mot de passe choisi. Si vous "
+                                    + "l'oubliez, la clé ci-dessous ouvrira le profil sur l'iPhone.",
+                                    outcome.recoveryKey().toCharArray());
+                            refresh();
+                        } else {
+                            define.setDisable(false);
+                            result.setText(outcome.error());
+                        }
+                    });
+                }));
+        javafx.scene.layout.HBox buttons = Widgets.row(define);
+        if (enabled) {
+            Button stop = new Button("Arrêter la copie");
+            stop.getStyleClass().add("ghost");
+            stop.setOnAction(e -> {
+                if (!Dialogs.confirm(window(), "Arrêter la copie pour iPhone", "Le fichier sera retiré du dépôt. "
+                        + "L'application iPhone garde les données déjà récupérées, sans nouvelle mise à jour.", "Arrêter")) {
+                    return;
+                }
+                stop.setDisable(true);
+                UiAsync.load(() -> {
+                    try {
+                        remote.disablePhoneCopy();
+                        return new RemoteOutcome("", null);
+                    } catch (java.io.IOException | RuntimeException ex) {
+                        return new RemoteOutcome(null, ex.getMessage());
+                    }
+                }, outcome -> {
+                    if (outcome.error() != null) {
+                        stop.setDisable(false);
+                        result.setText(outcome.error());
+                    } else {
+                        refresh();
+                    }
+                });
+            });
+            buttons.getChildren().add(stop);
+        }
+        return new VBox(8, title, how, buttons);
+    }
+
+    /** Montre une seule fois la cle de recuperation d'un profil web ou iPhone (effacee ensuite). */
+    private void showRecoveryKey(String title, String text, char[] key) {
+        javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
+        dialog.setTitle(title);
+        Dialogs.style(dialog.getDialogPane(), window(), dialog);
+        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+        javafx.scene.Node closeButton = dialog.getDialogPane().lookupButton(javafx.scene.control.ButtonType.CLOSE);
+        closeButton.setVisible(false);
+        closeButton.setManaged(false);
+        Label summary = Widgets.label(text, "hint");
+        summary.setWrapText(true);
+        summary.setMaxWidth(520);
+        dialog.getDialogPane().setContent(new VBox(14, summary, RecoveryKeyPanel.build(key, "Terminer", () -> {
+            java.util.Arrays.fill(key, '\0');
+            dialog.close();
+        })));
+        dialog.showAndWait();
     }
 
     private VBox updateSection() {
@@ -596,24 +695,10 @@ public final class SettingsPage extends Page {
                                 + " récurrence(s)." : "")
                         + (r.splitsSimplified() > 0 ? "\n" + r.splitsSimplified()
                                 + " ventilation(s) simplifiée(s) : détail dans le commentaire." : "");
-                char[] key = result.recoveryKey().toCharArray();
-                javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
-                dialog.setTitle("Exporté pour la version web");
-                Dialogs.style(dialog.getDialogPane(), window(), dialog);
-                dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
-                javafx.scene.Node closeButton = dialog.getDialogPane().lookupButton(javafx.scene.control.ButtonType.CLOSE);
-                closeButton.setVisible(false);
-                closeButton.setManaged(false);
-                Label summary = Widgets.label(details + "\nSur le site : Paramètres → « Importer depuis l'application "
-                        + "desktop » (ou « Importer une sauvegarde » sur l'écran d'accueil), puis le mot de passe choisi. "
-                        + "Si vous l'oubliez, la clé ci-dessous ouvrira ce profil web.", "hint");
-                summary.setWrapText(true);
-                summary.setMaxWidth(520);
-                dialog.getDialogPane().setContent(new VBox(14, summary, RecoveryKeyPanel.build(key, "Terminer", () -> {
-                    java.util.Arrays.fill(key, '\0');
-                    dialog.close();
-                })));
-                dialog.showAndWait();
+                showRecoveryKey("Exporté pour la version web", details + "\nSur le site : Paramètres → « Importer depuis "
+                        + "l'application desktop » (ou « Importer une sauvegarde » sur l'écran d'accueil), puis le mot de "
+                        + "passe choisi. Si vous l'oubliez, la clé ci-dessous ouvrira ce profil web.",
+                        result.recoveryKey().toCharArray());
             } catch (IOException | java.security.GeneralSecurityException | RuntimeException ex) {
                 Dialogs.error(window(), ex);
             } finally {

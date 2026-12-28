@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     private enum Sheet: Identifiable {
-        case password, recovery, delete, csv
+        case password, recovery, delete, csv, gitHub
         var id: Self { self }
     }
 
@@ -14,6 +14,11 @@ struct SettingsView: View {
     @State private var sheet: Sheet?
     @State private var importing = false
     @State private var imported: ProfileRecord?
+    @State private var gitHubReady = GitHubAccess.saved() != nil
+    @State private var updating = false
+    @State private var update: ProfileRecord?
+    @State private var confirmation: Confirmation?
+    @State private var updateResult: String?
     @State private var error: String?
 
     var body: some View {
@@ -47,6 +52,31 @@ struct SettingsView: View {
                     Label("Enregistrer une sauvegarde chiffrée…", systemImage: "square.and.arrow.up")
                 }
                 Button("Importer une sauvegarde…", systemImage: "square.and.arrow.down") { importing = true }
+            } header: {
+                Text("Sauvegardes")
+            } footer: {
+                Text("""
+                Enregistrez régulièrement une sauvegarde ailleurs (iCloud Drive, AirDrop…). Elle ne s'ouvre qu'avec votre mot de \
+                passe ou votre clé de récupération. Pour la relire sur l'ordinateur : « Importer depuis la version web… ».
+                """)
+            }
+            Section {
+                if gitHubReady {
+                    Button(action: checkUpdate) {
+                        HStack {
+                            Label("Mettre à jour depuis GitHub", systemImage: "arrow.clockwise.icloud")
+                            if updating {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(updating)
+                    if let updateResult {
+                        Text(updateResult).foregroundStyle(Palette.muted)
+                    }
+                }
+                Button(gitHubReady ? "Dépôt et jeton…" : "Récupérer depuis GitHub…", systemImage: "icloud.and.arrow.down") { sheet = .gitHub }
                 if let imported {
                     Button("Ouvrir le profil « \(imported.name) » ajouté") {
                         store.preferredProfileId = imported.id
@@ -54,15 +84,12 @@ struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("Sauvegardes")
+                Text("Données de l'ordinateur")
             } footer: {
                 Text("""
-                Vos données ne sont que sur cet appareil : enregistrez régulièrement une sauvegarde ailleurs (iCloud Drive, AirDrop…). \
-                Elle ne s'ouvre qu'avec votre mot de passe ou votre clé de récupération.
-
-                Depuis l'ordinateur : Paramètres → Sauvegardes → « Exporter pour la version web… », puis « Importer une sauvegarde » \
-                ici. Vers l'ordinateur : enregistrez une sauvegarde ici, puis là-bas « Importer depuis la version web… ». Les appareils \
-                ne se synchronisent pas tout seuls.
+                Reprend la copie que l'application de l'ordinateur dépose dans votre dépôt GitHub privé. À activer là-bas : \
+                Paramètres → Sauvegarde sur GitHub → « Activer pour iPhone / iPad… ». Ce que vous saisissez ici n'est pas renvoyé \
+                à l'ordinateur.
                 """)
             }
             Section {
@@ -75,8 +102,8 @@ struct SettingsView: View {
             Section {
                 Button("Supprimer ce profil…", role: .destructive) { sheet = .delete }
             } footer: {
-                Text("FinanceApp \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · aucune donnée "
-                    + "n'est envoyée sur Internet. Aucun compte en ligne, aucune publicité, aucun suivi.")
+                Text("FinanceApp \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · vos données ne "
+                    + "sont jamais envoyées sur Internet. Aucune publicité, aucun suivi.")
             }
         }
         .onAppear { name = store.profileName }
@@ -88,14 +115,67 @@ struct SettingsView: View {
                 self.error = error.localizedDescription
             }
         }
-        .sheet(item: $sheet) {
+        .confirmation($confirmation)
+        .sheet(item: $sheet, onDismiss: sheetClosed) {
             switch $0 {
+            case .gitHub: GitHubSheet { found in
+                if found.id == store.openedProfile?.id {
+                    update = found
+                } else {
+                    imported = try store.add(found)
+                }
+            }
             case .password: PasswordSheet()
             case .recovery: RecoverySheet()
             case .delete: DeleteSheet()
             case .csv: CSVImportSheet()
             }
         }
+    }
+
+    private func sheetClosed() {
+        gitHubReady = GitHubAccess.saved() != nil
+        if let update { // une question ne peut s'afficher qu'une fois la feuille refermee
+            self.update = nil
+            propose(update)
+        }
+    }
+
+    private func checkUpdate() {
+        updating = true
+        updateResult = nil
+        Task {
+            do {
+                propose(try await store.fetchUpdate())
+            } catch {
+                self.error = error.localizedDescription
+            }
+            updating = false
+        }
+    }
+
+    private func propose(_ newer: ProfileRecord) {
+        guard let current = store.openedProfile else { return }
+        if newer.updatedAt == current.updatedAt {
+            updateResult = "Déjà à jour (\(moment(newer)))"
+            return
+        }
+        confirmation = Confirmation(
+            title: "Reprendre les données de l'ordinateur ?",
+            message: "Copie de l'ordinateur : \(moment(newer)).\nDernière modification ici : \(moment(current)).\n\n"
+                + "Tout ce que vous avez saisi sur cet appareil et qui n'est pas dans la copie sera perdu.",
+            button: "Remplacer") {
+            do {
+                try store.replaceData(with: newer)
+                updateResult = "Mis à jour (\(moment(newer)))"
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func moment(_ profile: ProfileRecord) -> String {
+        profile.updatedDate?.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "fr_FR"))) ?? "date inconnue"
     }
 
     private func rename() {

@@ -12,6 +12,7 @@ struct LockView: View {
     @Environment(Store.self) private var store
     @State private var mode = Mode.picker
     @State private var importing = false
+    @State private var fromGitHub = false
     @State private var error: String?
 
     var body: some View {
@@ -36,12 +37,13 @@ struct LockView: View {
                     default: EmptyView()
                     }
                     Button("Importer une sauvegarde…", systemImage: "square.and.arrow.down") { importing = true }
+                    Button("Récupérer depuis GitHub…", systemImage: "icloud.and.arrow.down") { fromGitHub = true }
                 }
                 if store.unreadable > 0 {
                     Label("\(store.unreadable) profil(s) de cet appareil sont illisibles : importez leur dernière sauvegarde.",
                           systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.warning)
                 }
-                Hint("Vos données restent sur cet appareil, chiffrées avec votre mot de passe. Rien n'est envoyé sur Internet.")
+                Hint("Vos données restent sur cet appareil, chiffrées avec votre mot de passe. Elles ne sont jamais envoyées sur Internet.")
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: 460)
@@ -53,6 +55,9 @@ struct LockView: View {
         .background(Palette.background)
         .onAppear(perform: reset)
         .errorAlert($error)
+        .sheet(isPresented: $fromGitHub) {
+            GitHubSheet { mode = .unlock(try store.add($0)) }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .plainText]) { result in
             do {
                 mode = .unlock(try store.importBackup(result.get()))

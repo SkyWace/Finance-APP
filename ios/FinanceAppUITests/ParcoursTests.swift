@@ -200,6 +200,63 @@ final class ParcoursTests: XCTestCase {
         capture("27-reprise")
     }
 
+    /// Profil repris d'un depot GitHub simule, puis remis a jour. Fichier produit par l'application desktop.
+    func testTelechargement() throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../web/src/store/fixtures/desktop-export.json").standardizedFileURL
+        var file = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
+        let desktopPassword = "Épargne sûre 2026 €"
+        app.launchEnvironment["DEPOT_SIMULE"] = String(decoding: try JSONSerialization.data(withJSONObject: file), as: UTF8.self)
+        app.launch()
+        wait(app.buttons["Récupérer depuis GitHub…"])
+        app.buttons["Récupérer depuis GitHub…"].tap()
+        type("SkyWace/finance-sauvegardes", in: app.textFields["propriétaire/dépôt"])
+        type("github_pat_ESSAI", in: app.secureTextFields["Jeton d'accès"])
+        capture("30-github")
+        app.buttons["Récupérer"].tap()
+        wait(app.staticTexts["Bonjour Profil principal"])
+        type(desktopPassword, in: app.secureTextFields["Mot de passe maître"])
+        app.buttons["Déverrouiller"].tap()
+        wait(app.buttons["Nouvelle opération"].firstMatch)
+        open("Comptes")
+        wait(text("5 300,00"))
+        capture("31-comptes-ordinateur")
+        open("Paramètres")
+        scroll(to: app.buttons["Mettre à jour depuis GitHub"]).tap()
+        wait(text("Déjà à jour"))
+
+        // Une depense saisie ici, puis une copie plus recente de l'ordinateur : question, puis remplacement
+        open("Tableau de bord")
+        add("Dépense")
+        type("12", in: app.textFields["Montant"])
+        type("Saisie iPhone", in: app.textFields["Libellé"])
+        app.buttons["Enregistrer"].tap()
+        open("Transactions")
+        wait(text("Saisie iPhone"))
+        app.terminate()
+        var profile = try XCTUnwrap(file["profile"] as? [String: Any])
+        profile["updatedAt"] = "2027-01-02T08:30:00.123456789Z" // precision de Java
+        file["profile"] = profile
+        app.launchEnvironment["DEPOT_SIMULE"] = String(decoding: try JSONSerialization.data(withJSONObject: file), as: UTF8.self)
+        app.launch()
+        if app.staticTexts["Qui utilise FinanceApp ?"].waitForExistence(timeout: 10) {
+            app.buttons["Profil principal"].tap()
+        }
+        type(desktopPassword, in: app.secureTextFields["Mot de passe maître"])
+        app.buttons["Déverrouiller"].tap()
+        wait(app.buttons["Nouvelle opération"].firstMatch)
+        open("Paramètres")
+        scroll(to: app.buttons["Mettre à jour depuis GitHub"]).tap() // jeton relu dans le trousseau
+        wait(app.alerts.firstMatch)
+        capture("32-question")
+        app.alerts.buttons["Remplacer"].tap()
+        wait(text("Mis à jour"))
+        capture("33-mis-a-jour")
+        open("Transactions")
+        wait(text("Bio"))
+        XCTAssertFalse(text("Saisie iPhone").exists)
+    }
+
     // MARK: outils
 
     /// Element d'un ecran du systeme, connu par son libelle anglais ou francais.

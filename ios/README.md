@@ -1,7 +1,8 @@
 # FinanceApp pour iPhone et iPad
 
-Application native en Swift (SwiftUI), iOS 17 ou plus récent. Aucune dépendance tierce, aucune
-connexion à Internet : tout est calculé et chiffré sur l'appareil.
+Application native en Swift (SwiftUI), iOS 17 ou plus récent. Aucune dépendance tierce.
+Tout est calculé et chiffré sur l'appareil ; la seule connexion possible, facultative, lit la copie
+déposée par l'ordinateur dans votre dépôt GitHub privé.
 
 ## Installer
 
@@ -20,7 +21,12 @@ un an, ou se distribue par TestFlight.
 
 ## Ses données
 
-- **Depuis l'ordinateur** : *Paramètres → Sauvegardes → Exporter pour la version web…*, déposer le
+- **Depuis l'ordinateur, par GitHub** : sur l'ordinateur, *Paramètres → Sauvegarde sur GitHub →
+  Activer pour iPhone / iPad…* (mot de passe au choix) ; sur l'appareil, *Récupérer depuis GitHub…*
+  avec le dépôt et un jeton *Contents : Read-only*. Ensuite, *Paramètres → Mettre à jour depuis
+  GitHub* reprend la dernière version, après confirmation : elle remplace ce qui a été saisi sur
+  l'appareil. L'application n'écrit jamais dans le dépôt.
+- **Depuis l'ordinateur, par fichier** : *Paramètres → Sauvegardes → Exporter pour la version web…*, déposer le
   fichier dans iCloud Drive, puis *Importer une sauvegarde…* sur l'appareil.
 - **Vers l'ordinateur ou un autre appareil** : *Paramètres → Enregistrer une sauvegarde chiffrée…*.
 - **Pas de synchronisation** : chaque appareil a sa copie. Un profil déjà présent n'est jamais
@@ -32,7 +38,8 @@ un an, ou se distribue par TestFlight.
 Même coffre que le site ([README-WEB.md](../web/README-WEB.md#sécurité)) : AES-256-GCM, clé dérivée
 du mot de passe par PBKDF2-SHA-256 (600 000 itérations), avec CryptoKit et CommonCrypto. En plus :
 fichiers illisibles quand l'appareil est verrouillé, montants floutés dans le sélecteur
-d'applications, verrouillage après inactivité.
+d'applications, verrouillage après inactivité. Le jeton GitHub reste dans le trousseau de l'appareil
+et n'est envoyé qu'à `api.github.com`.
 
 ## Pour développer
 

@@ -195,16 +195,51 @@ final class Store {
     /// Ajoute le profil d'une sauvegarde ; un profil deja present n'est jamais remplace.
     @discardableResult
     func importBackup(_ url: URL) throws -> ProfileRecord {
-        let record = try ProfileRecord(backup: url.readImported())
+        try add(ProfileRecord(backup: url.readImported()))
+    }
+
+    @discardableResult
+    func add(_ record: ProfileRecord) throws -> ProfileRecord {
         loadProfiles()
         if let existing = profiles.first(where: { $0.id == record.id }) {
             let days = [existing, record].map { $0.updatedDay?.long ?? "date inconnue" }
             throw BusinessError("Le profil « \(existing.name) » est déjà sur cet appareil (modifié le \(days[0]) ; sauvegarde "
-                + "du \(days[1])). Pour le remplacer par la sauvegarde, supprimez-le d'abord dans ses Paramètres.")
+                + "du \(days[1])). Pour reprendre les données de l'ordinateur : ouvrez-le, puis Paramètres → "
+                + "« Mettre à jour depuis GitHub ». Pour le remplacer par un fichier, supprimez-le d'abord.")
         }
         try write(record)
         loadProfiles()
         return record
+    }
+
+    // MARK: copie deposee sur GitHub par l'ordinateur
+
+    /// Profils disponibles dans le depot ; l'acces est retenu s'il fonctionne.
+    func fetch(from source: GitHubSource) async throws -> [ProfileRecord] {
+        let found = try await source.profiles(GitHubAccess.transport)
+        try GitHubAccess.save(source)
+        return found
+    }
+
+    /// Version du profil ouvert presente dans le depot.
+    func fetchUpdate() async throws -> ProfileRecord {
+        guard let source = GitHubAccess.saved() else { throw BusinessError("Dépôt GitHub non renseigné") }
+        guard let found = try await source.profiles(GitHubAccess.transport).first(where: { $0.id == opened?.record.id }) else {
+            throw BusinessError("La copie de ce profil n'est pas dans le dépôt. Si vous avez redéfini le mot de passe iPhone sur "
+                + "l'ordinateur, passez par « Dépôt et jeton… » pour récupérer le nouveau profil.")
+        }
+        return found
+    }
+
+    var openedProfile: ProfileRecord? { opened?.record }
+
+    /// Remplace les donnees du profil ouvert par celles de l'ordinateur.
+    func replaceData(with newer: ProfileRecord) throws {
+        guard var next = opened else { throw BusinessError("L'application est verrouillée") }
+        next.data = try next.record.replaceData(with: newer, key: next.key)
+        try write(next.record)
+        opened = next
+        lastActivity = .now
     }
 
     // MARK: fichiers
